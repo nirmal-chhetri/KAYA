@@ -1,4 +1,4 @@
-# 13 — Offline verification and development cost
+# 13 — Offline verification
 
 **Scope.** This is the first executable part of Slice 0. [11](./11-system-and-subsystem-design.md) owns the implementation order, [05](./05-safety-and-security.md) owns safety, and [10](./10-methodology-intuitive-scientific-engineering.md) owns evaluation. [12](./12-slice0-hardware-feasibility-results.md) records separate component probes.
 
@@ -86,14 +86,4 @@ Check the local `AGENTS.md` when present. Put the following in the task or issue
 
 Keep the control code small. Only the adapter knows native handles. Only policy can issue authority. The model and other workers can return proposals or evidence. No worker mutates the ledger. Maintain one owner per mutable resource. For a dependency record the verified distribution and import names, version, source URL, hashes, architecture, license, capability probe, resource delta and failure path. [Spracklen et al., USENIX Security 2025](https://www.usenix.org/conference/usenixsecurity25/presentation/spracklen) found invented package names in generated code. Their benchmark rates do not predict this repository's error rate.
 
-## DEV-01 — Does extra coding context pay for itself?
-
-**Pending experiment.** [Lulla et al., table 1](https://arxiv.org/pdf/2601.20404v2#page=4) report lower median output but slightly higher median total tokens under their accounting across 124 pull requests. Their check did not establish full correctness. [Gloaguen et al., section 4.2](https://arxiv.org/pdf/2602.11988v3#page=6) found higher costs for generated context files without significant improvements in resolution. Both are preprints. Neither establishes a universal instruction length or AutoControl savings.
-
-Compare identical unseen tasks from identical starting snapshots. Hold safety requirements, tools, model version, attempt limit and externally reviewed acceptance cases constant. Vary only the extra context. Arm A gets the minimum task, arm B adds repository guidance and arm C adds the relevant interface and visible examples. Keep the final evaluation cases independent of all arms. Isolate sessions, randomize order and record automatic context injection. If the client always includes the instructions, report only comparisons it can actually isolate.
-
-Start with small pure tasks such as coordinate bounds, expiry and duplicate suppression. Include at least one integration change before generalizing. Record per attempt the task, arm, baseline revision, model, time, uncached and cached inputs, output, separately billed reasoning where applicable, tool calls, changed files, retries, failing cases and review minutes. Avoid double-counting cached or reasoning tokens included in other fields. Use actual charges when available. Report missing cost data explicitly.
-
-Compare total spend including failures divided by independently accepted tasks in each arm. With zero successes report the arm as unsuccessful. Retain failure rates, paired differences and human review time separately. Reject any variant that weakens a safety invariant. A small pilot is a basis for a larger comparison only if the decision is worth its cost.
-
-Use a failing independent fixture to localize a defect before revising implementation. Include negative controls such as a stale generation or a deliberately swapped target. [EvalPlus, NeurIPS 2023](https://proceedings.neurips.cc/paper_files/paper/2023/hash/43e9d647ccd3e4b7b5baab53f0368686-Abstract.html) demonstrated weaknesses in limited generated-code tests. [Otter, ICML 2025](https://proceedings.mlr.press/v267/ahmed25b.html) treats test creation from issues as its own task. Protect the expected result from changes driven solely by the current implementation.
+Use a failing independent fixture with negative controls such as a stale generation or swapped target to localize a defect before revising implementation, and protect the expected result from changes driven solely by the current implementation.

@@ -21,7 +21,7 @@ The [hardware report](./12-slice0-hardware-feasibility-results.md) records eight
 
 | If you are working on | Read | Decision it owns |
 |---|---|---|
-| Coding or reviewing a change | [13 · Verification](./13-engineering-and-verification.md) and local `AGENTS.md` when present | Minimal context, fixtures, reproducible checks and cost measurement |
+| Coding or reviewing a change | [13 · Verification](./13-engineering-and-verification.md) and local `AGENTS.md` when present | Minimal context, fixtures and reproducible checks |
 | Implementation | [11 · System and subsystem design](./11-system-and-subsystem-design.md) | Runtime contracts, process ownership, data structures and slice order |
 | Permissions and privacy | [05 · Safety and security](./05-safety-and-security.md) | Hard denials, grants, STOP, recovery and T1–T12 |
 | Architecture | [06 · Architecture blueprint](./06-architecture-blueprint.md) | State transitions, operator boundaries and action vocabulary |

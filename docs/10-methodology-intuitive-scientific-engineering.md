@@ -82,7 +82,7 @@ Use a crop for visual ambiguity and a question for uncertain user intent. The fi
 
 The [December 26 smoke check](./12-slice0-hardware-feasibility-results.md) had two UIA hits, one OCR hit, one crop hit and one wrong OCR target. Four hits in five give an illustrative two-sided 95% [Wilson interval](https://www.itl.nist.gov/div898/handbook/prc/section2/prc241.htm) of 37.6%–96.4% under independent Bernoulli sampling. The selected, mixed examples cannot support a population claim. Meeting the original 80% smoke threshold does not qualify a release.
 
-Plan **at least 200 distinct labeled pilot cases** as a development sample, separate from calibration and final evaluation. Include similar names, dense menus, sparse IDs, controls under 24 px, modal replacements, multiple DPI settings and cases requiring refusal. Keep the five known examples as regression fixtures. Freeze the labels before scoring. For paired route comparisons, count multiple runs of the same scene as one cluster.
+**Slice 3+ promotion gate** (not a blocker for Slice 1 or read-only Slice 2 Guide). Plan **at least 200 distinct labeled pilot cases** as a development sample, separate from calibration and final evaluation. Include similar names, dense menus, sparse IDs, controls under 24 px, modal replacements, multiple DPI settings and cases requiring refusal. Keep the five known examples as regression fixtures. Freeze the labels before scoring. For paired route comparisons, count multiple runs of the same scene as one cluster.
 
 Score the complete parsed action, target identity, intended control region and expected postcondition separately. Record wrong proposals, blocked proposals, actual wrong submissions, abstentions and correct refusals. A submitted action is unavailable as an endpoint in a prediction-only test. For H1 and H3 size the independent holdout from pilot uncertainty and discordant pairs. The pilot count alone cannot establish a safe error rate.
 
@@ -108,7 +108,7 @@ Randomize paired order and reset the initial state. Preserve task IDs and indepe
 
 These percentage-point interpretations are proposed thresholds to register before the holdout. For paired binary outcomes report the two discordant counts and use exact McNemar where appropriate. With 8/10 versus 6/10, (2,0), (3,1) and (4,2) yield different two-sided p-values of 0.50, 0.625 and 0.6875. Marginal totals cannot select one. H4 needs an equivalence analysis, not merely a nonsignificant difference.
 
-For zero observed failures in n independent representative trials the one-sided 95% upper bound is `1 − 0.05^(1/n)`. At ten it is 25.9%. Even 299 runs only give roughly 95% probability of observing at least one event beyond a continuous population P99. Plan enough independent stop trials to bound the chosen percentile, with misses counted. See the [binomial reference](https://www.itl.nist.gov/div898/handbook/prc/section2/prc241.htm). For physical T1 time each device and load stratum independently through queue cancellation and owned cleanup. Compare P99 with <15 ms nominal and <20 ms stressed. Record missed or incomplete stops as failures. Exclude callback-only samples from this distribution.
+For zero observed failures in n independent representative trials the one-sided 95% upper bound is `1 − 0.05^(1/n)`. At ten it is 25.9%. Even 299 runs only give roughly 95% probability of observing at least one event beyond a continuous population P99. Plan enough independent stop trials to bound the chosen percentile, with misses counted. See the [binomial reference](https://www.itl.nist.gov/div898/handbook/prc/section2/prc241.htm). For physical T1 time each device and load stratum independently through queue cancellation and owned cleanup. Compare P99 with <15 ms nominal and <20 ms stressed. Record missed or incomplete stops as failures. Exclude callback-only samples from this distribution. Full 299+ trial P99 bounds per device/load stratum are a **Slice 3+ promotion gate** before enabling autonomous effects; Slice 1 and read-only Slice 2 require deterministic STOP priority plus functional physical STOP smoke checks.
 
 ---
 
@@ -162,7 +162,7 @@ Exercise permissions and revocation, endpoint protection compatibility, diagnost
 
 Record cold and steady-state results for CPU, iGPU and CUDA separately where supported. Pair fan noise, speech recognition errors and time. Compare battery idle with and without the host. Measure joules per successful task, total energy on failures and thermal transitions on each phone. On Windows log power source, actual clock behavior, memory pressure and energy over repeated matched runs after warm-up. Declare duration, cooldown and stop conditions before testing. The 67.6 W post-burst and 1.84 W P8 readings are point samples.
 
-**Foreground responsiveness.** Pair the same scrolling, typing and video fixtures with AutoControl disabled, idle and under admitted inference. Measure input-to-render delay, frame times, dropped frames and STOP latency. Compare the same power mode, background load and display. Predeclare allowed regressions before holdout runs. Reject profiles that exceed them even if inference is fast. [Sereno, OSDI 2026](https://www.usenix.org/conference/osdi26/presentation/xin) motivates testing contention. Smartphone measurements cannot predict this laptop's degradation.
+**Foreground responsiveness (Slice 3+ promotion gate).** Pair the same scrolling, typing and video fixtures with AutoControl disabled, idle and under admitted inference. This gates autonomous effects rather than Slice 1–2 Guide. Measure input-to-render delay, frame times, dropped frames and STOP latency. Compare the same power mode, background load and display. Predeclare allowed regressions before holdout runs. Reject profiles that exceed them even if inference is fast. [Sereno, OSDI 2026](https://www.usenix.org/conference/osdi26/presentation/xin) motivates testing contention. Smartphone measurements cannot predict this laptop's degradation.
 
 ### 4. Accessibility and language
 
@@ -174,7 +174,7 @@ Record hashes for models, tokenizer, projector, templates, application fixtures,
 
 ### 6. Development efficiency
 
-Use [DEV-01](./13-engineering-and-verification.md) for accepted-task cost, independent correctness, repeated attempts and review time. Prefer one reproducible test over additional prose when an uncertainty can be measured safely. Change the specification first when authority, ownership or expected outcomes are ambiguous.
+Prefer one reproducible test over additional prose when an uncertainty can be measured safely. Change the specification first when authority, ownership or expected outcomes are ambiguous.
 
 ---
 

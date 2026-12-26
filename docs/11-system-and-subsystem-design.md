@@ -99,7 +99,7 @@ flowchart TB
 
 The offline layout check confirmed the original 19 offsets and 128 bytes on x64. Retain those offsets and reuse padding as shown below. Version this revision in a session handshake. Require matching layout version, size, session ID and verified peer handles before arming. Restrict access to this session. A single writer alone cannot publish a coherent multi-field snapshot.
 
-Use a documented cross-process synchronization primitive per region with bounded waits and acquire/release semantics. Copy the entire region while protected. A timeout, abandoned lock, stale heartbeat or invalid session closes admission. The emergency stop signal must remain independent of these locks. Treat events as wakeups, counters as progress and a separate bounded acknowledged channel as the source of approval requests, input ownership and click records. Never infer a missing event from the latest coordinates.
+Use a **writer-wait-free seqlock** per cache line (versioned in the session handshake: an atomic `uint32` sequence counter incremented to odd before writing and to even after a release fence). The writer (`WatchdogProc` on line 1, `T1` on line 0) **never blocks** on a cross-process mutex or peer lock; readers copy the line inside a bounded retry loop (`<= 16` retries) and close admission on a stalled/torn read, stale heartbeat, or invalid session. The emergency stop `HaltEvent` remains completely lock-free and independent. Treat events as wakeups, counters as progress, and a separate bounded acknowledged channel as the source of approval requests, input ownership, and click records. Never infer a missing event from the latest coordinates.
 
 #### Cache Line 0 (`Offsets 0..63` — Written **ONLY** by `CoreHostProc` `T1`, Read by `WatchdogProc`)
 | Offset | Field | C Type | Semantics |
@@ -112,7 +112,7 @@ Use a documented cross-process synchronization primitive per region with bounded
 | `32` | `esc_allow_until_qpc` | `int64` | Reserved, zero. No timed exception for escape. |
 | `40` | `core_heartbeat_qpc` | `int64` | Advance on orchestrator progress, initially every 100 ms. Test a 300 ms lease under load, independently of the hardware stop target. |
 | `48` | `active_modifiers_mask` | `uint32` | Diagnostic summary only. Per-side key and button ownership lives in the input journal. |
-| `52` | `_pad0_a` | `uint32` | `0` (explicit 8-byte alignment padding). |
+| `52` | `core_seq` | `uint32` | Seqlock counter for line 0 (even = stable, odd = write in progress); reuses former padding at offset 52 without shifting any offsets. |
 | `56` | `halt_ack_epoch` | `uint64` | Latest watchdog stop handled by T1. |
 
 #### Cache Line 1 (`Offsets 64..127` — Written **ONLY** by `WatchdogProc`, Read by `CoreHostProc`)
@@ -127,6 +127,8 @@ Use a documented cross-process synchronization primitive per region with bounded
 | `104` | `last_guide_click_xy` | `uint64` | Last sampled Guide point, for diagnostics. |
 | `112` | `guide_click_seq` | `uint64` | Increment on each Guide button event. A gap invalidates the label. |
 | `120` | `watchdog_heartbeat_qpc` | `int64` | Advances only on progress of the input pump. Same lease as the core. |
+
+*Line 1 seqlock:* Place `watchdog_seq` (`uint32`) in the versioned handshake extension (immediately following byte 127) so offsets `0..127` remain unchanged.
 
 **Validity key.** Tag every request, observation, approval and callback with session, task, `EpochPair = (watchdog_epoch, core_epoch)`, `turn_gen` and, where relevant, `obs_id`. T1 advances the core epoch on task replacement, cancellation or revocation and advances the generation before each new observation or invalidation. Never reuse counters after restart. Drop mismatches before publication and again on the dispatch thread. Late receipts can resolve old operations but cannot authorize new work. Add worker identity and generation to requests and replies at every replaceable boundary. Never accept a late reply as a fresh decision. Independent recovery evidence must name the original operation.
 
@@ -214,7 +216,8 @@ class DeicticAnchor:
     fg_hwnd: int
     fg_exe: str
     fg_title: str
-    fg_url: str | None = None     # Validated complete URL only. No inferred scheme.
+    fg_verified_origin: str | None = None  # Validated complete URL/origin only; never inferred from scheme-less text
+    fg_display_address: str | None = None  # Untrusted Omnibox text; restriction/denylist screening only
 
 @dataclass(frozen=True, slots=True)
 class ObservationBundle:
@@ -231,7 +234,8 @@ class ObservationBundle:
     fg_pid: int
     fg_exe: str
     fg_title: str
-    fg_url: str | None            # None for scheme-less address text or uncertain identity
+    fg_verified_origin: str | None         # Validated complete URL/origin only; None for scheme-less text or uncertain identity
+    fg_display_address: str | None         # Untrusted Omnibox text (e.g. scheme-less Chrome/Brave host/path); restriction-only, never grants trust or open()
     is_elevated: bool | None
     focused_is_password: bool | None
     has_auth_or_password_screen: bool | None
@@ -312,7 +316,7 @@ The normalized grid has 1,001 positions per axis. In offline nearest-grid round 
   * Properties: `Name (30005)`, `AutomationId (30011)`, `HelpText (30013)`, `ControlType (30003)`, `BoundingRectangle (30001)`, `ProcessId (30002)`, `HasKeyboardFocus (30008)`, `IsEnabled (30010)`, `IsOffscreen (30022)`, `IsPassword (30019)`, `IsInvokePatternAvailable (30031)`, `IsValuePatternAvailable (30043)`, `IsScrollPatternAvailable (30034)`.
 * Keep COM elements on T2. Return only approved values. Fetch focused element, password evidence, ancestry and popup ownership separately from ranked model nodes. Include meaningful parents, panes and custom or virtualized controls. For actions, freshly query writable state, patterns, focus and identity on T2. Invalidate the element cache on source or generation change.
 * Before reading selection, UI text, titles, addresses or pixels, enforce [chapter 05](./05-safety-and-security.md) source scope. Known protected or unsupported sources yield no content. If transient inspection is explicitly permitted, isolate it until the current observation clears content checks. Missing evidence stays UNKNOWN. No raw content may reach history, HUD, inference or telemetry on that path.
-* When authorized, locate the address control in verified browser chrome outside Document (50030). For the tested browsers try `GetCurrentPattern(UIA_ValuePatternId).QueryInterface(IUIAutomationValuePattern)` on T2. The alternate `GetCurrentPatternAs` path failed in the probe. Reject stale elements, unsupported patterns and failed casts. Leave `fg_url` empty when only scheme-less display text is available. Keep scheme, host, port and wrapper distinct. Validate separately from launch. Unwrap `view-source:` only for additional screening. Treat internal pages, user information, malformed ports, missing schemes or ambiguous origins as ineligible for automatic navigation. Check fragment routes and unchanged-title dialogs. URL and OCR heuristics may increase restriction but never grant clearance. Test `about:blank`, `about:logins`, `brave://wallet`, `localhost:3000/login`, IPv6, invalid ports, Unicode and ASCII forms of the same host, `/#/login` and the benign `/author`. [Parsing alone does not validate a URL](https://docs.python.org/3/library/urllib.parse.html#url-parsing-security).
+* When authorized, locate the address control in verified browser chrome outside Document (50030). For the tested browsers try `GetCurrentPattern(UIA_ValuePatternId).QueryInterface(IUIAutomationValuePattern)` on T2. The alternate `GetCurrentPatternAs` path failed in the probe. Reject stale elements, unsupported patterns and failed casts. Leave `fg_verified_origin` empty when only scheme-less display text is available, and place the raw Omnibox string only in `fg_display_address` so domain and auth denylists can still increase restriction on Chrome/Edge/Brave without ever granting trust or authorizing `open`. Keep scheme, host, port and wrapper distinct. Validate separately from launch. Unwrap `view-source:` only for additional screening. Treat internal pages, user information, malformed ports, missing schemes or ambiguous origins as ineligible for automatic navigation. Check fragment routes and unchanged-title dialogs. URL and OCR heuristics may increase restriction but never grant clearance. Test `about:blank`, `about:logins`, `brave://wallet`, `localhost:3000/login`, IPv6, invalid ports, Unicode and ASCII forms of the same host, `/#/login` and the benign `/author`. [Parsing alone does not validate a URL](https://docs.python.org/3/library/urllib.parse.html#url-parsing-security).
 
 #### 3.3 `T3` — Non-Blocking Per-HWND WGC & WinRT 1080p OCR (`win32_vision.py`, `win32_ocr.py`)
 1. Start per-window capture only after scope and display checks. Verify HUD exclusion on the active path. [Secondary windows](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.capture.graphicscapturesession.includesecondarywindows?view=winrt-26100) may be clipped. Require independent consent and valid bounds before any monitor acquisition. A later crop cannot undo excess collection.
@@ -528,14 +532,14 @@ exclude-dependencies = ["opencv-python"]
 
 No slice has completed integrated acceptance. The table governs sequencing. Recheck earlier gates whenever an integrated component changes their assumptions. Synthetic Slice 1 policy and replay work may proceed alongside Slice 0. Keep promotion and all live capabilities gated by the evidence below.
 
-**Slice 0 order.** Run the standard-library fixtures first. Then verify the pinned environment, read-only telemetry, resource attribution and a bounded child supervisor with independent cancellation. Test monitor failure, cancellation, cleanup and foreground interference per [08](./08-bottleneck-solutions.md) before additional model trials. Compare admitted CPU and GPU profiles separately. A failed or skipped profile stays disabled. No input injection, production capture or unbounded stress in these probes.
+**Slice 0 order.** Run the standard-library fixtures first. Then verify the pinned environment (clean single-OpenCV install), typed read-only telemetry adapter, resource attribution and a bounded child supervisor with independent cancellation. Once those pass, Slice 0 exits into Slice 1 and read-only Slice 2 Guide. Heavy statistical pilots (200-case grounding pilot, 299-trial physical `T1` P99 bounds, foreground scrolling/typing/video contention suite, and optional `2B` model comparisons) are **Slice 3+ promotion gates** before enabling autonomous effects. Compare admitted CPU and GPU profiles separately. A failed or skipped profile stays disabled. No input injection, production capture or unbounded stress in these probes.
 
 | Slice | Deliverable | Evidence to advance |
 |---|---|---|
-| 0 | [Offline fixtures](./13-engineering-and-verification.md), telemetry, bounded supervisor, model and grammar probes | Single OpenCV installation, typed ABI checks, bounded supervisor tests, pressure refusal, confirmed child cleanup, foreground baseline, admitted profiles and fallback, cold/warm correctness and resource traces. No desktop effects. |
+| 0 | [Offline fixtures](./13-engineering-and-verification.md), telemetry, bounded supervisor, model and grammar probes | Single OpenCV installation, typed ABI checks, bounded supervisor tests, pressure refusal, confirmed child cleanup, admitted profiles and fallback, cold/warm correctness and resource traces. No desktop effects. |
 | 1 | Policy, state machine, watchdog, fake operators and receipts | Adversarial event order, blocked stale and duplicate actions, restart reconciliation, one-shot approval and owned-input tests |
 | 2 | Read-only Windows Guide | Consenting fixture, exact target IDs, ground-truth regions, verified highlights at mixed DPI, detector loss, same-process popup, no injected events including cleanup, scoped capture tests |
-| 3 | Bounded Smart Assist | One reversible toggle in a disposable app. Then separately gate file scope and recovery. Run applicable Windows T1–T9 and T11–T12 and measure actual outcomes. |
+| 3 | Bounded Smart Assist | One reversible toggle in a disposable app. Then separately gate file scope and recovery. Run applicable Windows T1–T9 and T11–T12, the foreground responsiveness baseline, and heavy statistical pilots (200-case grounding pilot, 299-trial physical `T1` P99 bounds, optional `2B` comparison) before autonomous effects. |
 | 4 | PTT, optional keyword stop, recall and macros | Independent tests followed by combined contention, privacy, simultaneous host peak, thermal, endpoint-loss and interruption tests. Re-run all applicable earlier gates. |
 | 5 | Standalone Android | Distribution decision, ABI, local stop and policy first. T10 and applicable safety, lifecycle and device tests before live use. |
 
