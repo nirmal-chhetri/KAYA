@@ -1,0 +1,164 @@
+{
+  "schema_version": 1,
+  "artifact_root": "D:\\Models\\AutoControl",
+  "llama_cpp_build": "b13721",
+  "cpu_dir_cuda_dll_count": 0,
+  "cpu_dir_cuda_dlls": [],
+  "cli_probe": {
+    "cpu": {
+      "returncode": 0,
+      "present": [
+        "--host",
+        "--port",
+        "--api-key",
+        "-c",
+        "-np",
+        "-fa",
+        "-ctk",
+        "-ctv",
+        "--reasoning-budget",
+        "--cache-ram",
+        "--mmproj"
+      ],
+      "absent": [
+        "--no-mlock"
+      ]
+    },
+    "cuda": {
+      "returncode": 0,
+      "present": [
+        "--host",
+        "--port",
+        "--api-key",
+        "-c",
+        "-np",
+        "-fa",
+        "-ctk",
+        "-ctv",
+        "--reasoning-budget",
+        "--cache-ram",
+        "--mmproj"
+      ],
+      "absent": [
+        "--no-mlock"
+      ]
+    }
+  },
+  "artifacts": [
+    {
+      "path": "bin/cuda/llama-server.exe",
+      "bytes": 10240,
+      "sha256": "fd312169d2c8e477bfee1ee09a9ded4f925e2caee513e1d9bdbd0e94dcaca48e"
+    },
+    {
+      "path": "bin/cuda/llama-server-impl.dll",
+      "bytes": 10701312,
+      "sha256": "13b6c3f0287bfad3257633963615b8194cf3bca54cec9359578235380e948ac0"
+    },
+    {
+      "path": "bin/cuda/llama.dll",
+      "bytes": 4723200,
+      "sha256": "0fa71060ac84110a91e030d13538b5eaa292752a2ac0a25a3c5f64047a989a39"
+    },
+    {
+      "path": "bin/cuda/mtmd.dll",
+      "bytes": 3519488,
+      "sha256": "dc3258f16ab469d635e1b4ce926108e53b7b4d4cfc0bac62d9684f3781ae918b"
+    },
+    {
+      "path": "bin/cuda/ggml.dll",
+      "bytes": 78848,
+      "sha256": "5b85b448aa9cea7fc8e5d91ab5e65aa31e6aeb9b4884e47784464894bc20f2c1"
+    },
+    {
+      "path": "bin/cuda/ggml-base.dll",
+      "bytes": 892416,
+      "sha256": "4157960af61a533036788a807031e3ad55a33ce181ccd6415a6ed1c7fc822ee7"
+    },
+    {
+      "path": "bin/cuda/ggml-cuda.dll",
+      "bytes": 798257152,
+      "sha256": "c42edc6b2d89b8127d68eeec1dbfac4f241e60e03c04466a60fc6654a9316b58"
+    },
+    {
+      "path": "bin/cuda/cudart64_12.dll",
+      "bytes": 553984,
+      "sha256": "d28e42265da7462162a54da6b7a99ea4fa2caf8139d862bb500db875d0b32dfc"
+    },
+    {
+      "path": "bin/cpu/llama-server.exe",
+      "bytes": 10240,
+      "sha256": "fd312169d2c8e477bfee1ee09a9ded4f925e2caee513e1d9bdbd0e94dcaca48e"
+    },
+    {
+      "path": "bin/cpu/llama-server-impl.dll",
+      "bytes": 10701312,
+      "sha256": "13b6c3f0287bfad3257633963615b8194cf3bca54cec9359578235380e948ac0"
+    },
+    {
+      "path": "bin/cpu/llama.dll",
+      "bytes": 4723200,
+      "sha256": "0fa71060ac84110a91e030d13538b5eaa292752a2ac0a25a3c5f64047a989a39"
+    },
+    {
+      "path": "bin/cpu/mtmd.dll",
+      "bytes": 3519488,
+      "sha256": "dc3258f16ab469d635e1b4ce926108e53b7b4d4cfc0bac62d9684f3781ae918b"
+    },
+    {
+      "path": "bin/cpu/ggml.dll",
+      "bytes": 78848,
+      "sha256": "5b85b448aa9cea7fc8e5d91ab5e65aa31e6aeb9b4884e47784464894bc20f2c1"
+    },
+    {
+      "path": "bin/cpu/ggml-base.dll",
+      "bytes": 892416,
+      "sha256": "4157960af61a533036788a807031e3ad55a33ce181ccd6415a6ed1c7fc822ee7"
+    },
+    {
+      "path": "weights/Qwen3.5-4B-Q4_K_M.gguf",
+      "bytes": 2740937888,
+      "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"
+    },
+    {
+      "path": "weights/mmproj-Qwen3.5-4B-BF16.gguf",
+      "bytes": 675569344,
+      "sha256": "302b92d565080b9cc0281186979ae75a7429ec23d14f6f7607a035539b21f3a6"
+    },
+    {
+      "path": "weights/Qwen3.5-0.8B-Q4_K_M.gguf",
+      "bytes": 532517120,
+      "sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517"
+    },
+    {
+      "path": "weights/stt/silero_vad.onnx",
+      "bytes": 643854,
+      "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
+    },
+    {
+      "path": "weights/stt/sherpa-onnx-moonshine-tiny-en-int8/preprocess.onnx",
+      "bytes": 6800738,
+      "sha256": "f33addce61a143460fe753b5ee5b7db255e5140b5b779c065b94f6c83ff0bf4e"
+    },
+    {
+      "path": "weights/stt/sherpa-onnx-moonshine-tiny-en-int8/encode.int8.onnx",
+      "bytes": 18249187,
+      "sha256": "8774dfba578de027ec6595c2c654a0836434489bc963a0db124a7f181f571acb"
+    },
+    {
+      "path": "weights/stt/sherpa-onnx-moonshine-tiny-en-int8/cached_decode.int8.onnx",
+      "bytes": 45264830,
+      "sha256": "2aff28bba6a03d8dcf5c9feac45462629bae37317442299f28115ad09da773f6"
+    },
+    {
+      "path": "weights/stt/sherpa-onnx-moonshine-tiny-en-int8/uncached_decode.int8.onnx",
+      "bytes": 53216096,
+      "sha256": "216737000dd5881a17aa043f6bbd286add33e4c3b0ae257153e2ec15438bdc41"
+    },
+    {
+      "path": "weights/stt/sherpa-onnx-moonshine-tiny-en-int8/tokens.txt",
+      "bytes": 436688,
+      "sha256": "1165c2aeb9f72f457a83be2d459a09054f27490acd9b41bd43794dfd25e296ea"
+    }
+  ]
+}

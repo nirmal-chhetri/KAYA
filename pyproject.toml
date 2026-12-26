@@ -1,0 +1,45 @@
+[project]
+name = "autocontrol"
+version = "0.1.0"
+description = "Local-first computer-use assistant (Windows Phase 1)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "comtypes>=1.4",
+    "windows-capture>=2.0.1",
+    "winrt-runtime",
+    "winrt-Windows.Media.Ocr",
+    "winrt-Windows.Graphics.Imaging",
+    "winrt-Windows.Storage.Streams",
+    "winrt-Windows.Globalization",
+    "numpy>=2.0",
+    "opencv-python-headless>=4.10",
+    "PySide6-Essentials>=6.8",
+    "httpx>=0.28",
+    "sherpa-onnx>=2.0.0",
+    "sounddevice>=0.5",
+    "nvidia-ml-py>=12.560",
+    "cryptography>=44.0",
+    "send2trash>=1.8",
+    "msgspec>=0.19",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.9",
+    "mypy>=1.14",
+]
+
+[tool.uv]
+package = false
+exclude-dependencies = ["opencv-python"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["autocontrol", "tests"]
