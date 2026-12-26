@@ -1,0 +1,7 @@
+arXiv API Terms of Use & Paper Licensing Notice
+Timestamp: 2026-12-24T19:04:00+05:30
+
+Notice provided to user:
+Please review the arXiv API Terms of Use at https://info.arxiv.org/help/api/index.html
+and always check the individual license of any arXiv papers retrieved for restrictions
+before redistributing or incorporating their content.

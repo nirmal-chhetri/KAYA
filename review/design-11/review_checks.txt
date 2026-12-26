@@ -1,0 +1,22 @@
+Document SHA-256 f1c297bfdeb14c30ddc734ff4029c18f30e6915d31f6fc1962b00fc48a9fe673
+Shared memory 19 fields, all offsets match, bytes 128
+Magic in little-endian byte order b'HSCA'
+Width 1 endpoint 1 pixels with round-trip loss 0 max error 0
+Width 384 endpoint 383 pixels with round-trip loss 0 max error 0
+Width 1080 endpoint 1079 pixels with round-trip loss 79 max error 1
+Width 1920 endpoint 1919 pixels with round-trip loss 919 max error 1
+Width 3840 endpoint 3839 pixels with round-trip loss 2839 max error 2
+Physical to absolute and assumed floor inverse passed for 1920, 3840 and 5760
+Presence combinations 96 reachable 72 merged non-Guide modes 48
+400 lowercase characters need 1880.2 bits of information in the worst case, vs 18 tokens at 20 bits each = 360
+400 codepoints, 399 inter-character gaps at 4 ms = 1596 ms
+BGRA 1080p double buffer MiB 15.82
+400 ms provider deadline minus 250 ms caller deadline = 150 ms
+Example drift begins at +1 ms, last suppressed tick +40, first allowed +50, delay 49
+Illustrative zero misses in 200 independent trials, one-sided 95% upper rate 0.01487
+Duplicate JSON field count 2 default decoded field count 1
+Normalized '#' hostname None
+Counterexample predicates, not live OS tests
+PID checks pass True same foreground HWND False
+Timestamp predicate results for different presses on two same-epoch modals [True, True]
+New halt since last handled True re-signal predicate False

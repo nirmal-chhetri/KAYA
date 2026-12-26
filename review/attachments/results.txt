@@ -1,0 +1,89 @@
+Python 3.12.15 win32 64 bit
+Blueprint 895 lines 1710f014b6a0ba34eae3629919498ebba286abeb808daf580fc59992db28db30
+Audit 116 lines cc8a0b73201b84b064c72a38224057d42f5d758640cdb6c37ad5e7d6d24324a8
+Original docs matching earlier snapshot 12 / 12
+Python fences parsed 9 at [49, 209, 234, 308, 452, 547, 611, 631, 695]
+
+01   Grammar checks. Presence counts use 0 or 1.
+N=1, M=1 | 240 graphs | bad references/reachability 0 | mode/platform checks failed 0 | max bytes 2258
+N=80, M=100 | 240 graphs | bad references/reachability 0 | mode/platform checks failed 0 | max bytes 4915
+Fixture #1 button, #2 editor, #3 scroll region. Actual generated rules
+  uia-editable => "#1"
+  uia-scroll => "#1"
+  fill-cmd => "fill " target " " safe-text
+  target => uia-id
+Unknown mode 'guide' permits click grammar True
+Windows lists recents True
+Android with fs flag lists fs True
+
+02   Voice. Text normalization only.
+'Stop.' => 'stop' True
+'STOP!' => 'stop' True
+'Please, stop!' => 'please stop' True
+'\uff33\uff34\uff2f\uff30\uff01' => 'stop' True
+'stop\u200b.' => 'stop' True
+'stop the video' => 'stop the video' False
+'click cancel' => 'click cancel' False
+"don't stop" => 'don t stop' False
+'pause' => 'pause' False
+'stop\nnow' => 'stopnow' False
+'please\tstop' => 'pleasestop' False
+'wait stop' => 'wait stop' True
+'halt' => 'halt' True
+
+03   Omnibox observations. No navigation.
+None => (None, None, False)
+'about:blank' => (None, None, False)
+'about:logins' => (None, None, True)
+'brave://wallet' => (None, None, True)
+'localhost:3000/login' => ('https://localhost:3000/login', 'localhost', True)
+'[::1]:8080' => ('https://[::1]:8080', '::1', False)
+'example.org:99999' => (None, None, False)
+'view-source:https://accounts.example.org/signin' => ('https://accounts.example.org/signin', 'accounts.example.org', True)
+'https://portal.example/#/login' => ('https://portal.example/#/login', 'portal.example', False)
+'https://portal.example/author' => ('https://portal.example/author', 'portal.example', True)
+'https://b\xfccher.example/' => ('https://b\xfccher.example/', 'b\xfccher.example', False)
+'https://xn--bcher-kva.example/' => ('https://xn--bcher-kva.example/', 'xn--bcher-kva.example', False)
+'https://guest@example.org/' => ('https://guest@example.org/', 'example.org', False)
+v11 prefixed about:blank, hostname about
+Only the port read here raises ValueError.
+
+04   ctypes layout only. No OS calls.
+RAWINPUTHEADER 24
+RAWMOUSE 24
+RAWKEYBOARD 16
+RAWINPUT 48
+RAWMOUSE.usButtonFlags offset 4
+One-pixel window at norm 1000, old/new offsets 1 0
+Ideal floor inverse 65535 errors of 3840 0
+Ideal floor inverse 65536 errors of 3840 0
+Distinct positions from 0..1000 across 3840 pixels 1001
+
+05   Budget arithmetic. Estimates are not measurements.
+Unoptimized MB, all published intervals (434, 747) without OCR (389, 657)
+Qt MB, all published intervals (271, 513) without OCR (271, 448)
+Native MB, all published intervals (217, 422) without OCR (217, 357)
+2 x 1920x1080 BGRA or ARGB 15.820 MiB
+4 x 1920x1080 BGRA or ARGB 31.641 MiB
+2 x 3840x2160 BGRA or ARGB 63.281 MiB
+1 x 1080x2400 BGRA or ARGB 9.888 MiB
+1 x 540x1200 BGRA or ARGB 2.472 MiB
+15s to 1.5s 16kHz mono float32 payload difference 0.824 MiB
+4B analytical state MiB 50.25
+4B analytical q8_0 KV MiB 136.0
+B132 component subtotal MiB 4548 plus 1 state 4598.25 plus 8 alone 4950.0 plus 32 alone 6156.0
+384 384 32px visual grid, ties even vs up 144 144
+540 1200 32px visual grid, ties even vs up 646 646
+1280 720 32px visual grid, ties even vs up 880 920
+1920 1080 32px visual grid, ties even vs up 2040 2040
+3520 one 16-head fp16 square tensor 378.125 MiB
+3680 one 16-head fp16 square tensor 413.281 MiB
+64 tokens/s, 96 generated tokens alone ms 1500
+82 tokens/s, 96 generated tokens alone ms 1171
+10 independent trials with zero failures, 95% one-sided upper bound 25.8866%
+29 independent trials with zero failures, 95% one-sided upper bound 9.8145%
+100 independent trials with zero failures, 95% one-sided upper bound 2.9513%
+B778 vs B846 with an immediate callback, retry shortfall in ms 600
+Q8_0 K + F16 V analytical KV MiB 196.0
+F16 K + F16 V analytical KV MiB 256.0
+Audit unresolved citation markers 3
