@@ -1,8 +1,8 @@
-# AutoControl — Research and engineering documentation
+# KAYA — Research and engineering documentation
 
 **Slice 0 in progress · December 26, 2026 hardware review**
 
-AutoControl is a proposed local computer-use assistant. The first Windows milestone is a read-only Guide that identifies a control, highlights it and waits for the person to act. Bounded assistance, voice, reusable workflows and standalone Android follow separate tests. No cloud inference is required.
+KAYA is a proposed local computer-use assistant. The first Windows milestone is a read-only Guide that identifies a control, highlights it and waits for the person to act. Bounded assistance, voice, reusable workflows and standalone Android follow separate tests. No cloud inference is required.
 
 The [hardware report](./12-slice0-hardware-feasibility-results.md) records eight groups of component probes on a Ryzen 7 7840HS and RTX 4050 Laptop. The [offline suite](./13-engineering-and-verification.md) checks resource arithmetic and a single-operation replay model. **Neither establishes integrated acceptance.** Continue bounded Slice 0 work and synthetic Slice 1 development. Keep live input disabled.
 

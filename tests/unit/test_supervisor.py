@@ -3,7 +3,7 @@
 import unittest
 from collections.abc import Sequence
 
-from autocontrol.supervisor import BoundedChildSupervisor, ChildHandle, SupervisorState
+from kaya.supervisor import BoundedChildSupervisor, ChildHandle, SupervisorState
 
 
 class _FakeChild:

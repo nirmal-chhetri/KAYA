@@ -141,7 +141,7 @@ d:\PP\AutoControl\
 │   ├── dsl_grammar.gbnf.tmpl       # Dynamic System 1 GBNF template + canonical AST vectors
 │   ├── policy_rules.json           # Multilingual committing verbs, effect lattice, sensitive apps/paths
 │   └── prompts/                    # Identical System 1 & System 2 prompt templates for Qwen3.5
-├── autocontrol/                    # Windows host and separate watchdog process
+├── kaya/                    # Windows host and separate watchdog process
 ├── android/                        # Phase 2: Standalone Kotlin + llama.cpp JNI app
 └── tests/                          # Unit, MALVA, T1-T12 security, replay simulator, Tier A/B/C eval
 ```
@@ -162,7 +162,7 @@ Exercise permissions and revocation, endpoint protection compatibility, diagnost
 
 Record cold and steady-state results for CPU, iGPU and CUDA separately where supported. Pair fan noise, speech recognition errors and time. Compare battery idle with and without the host. Measure joules per successful task, total energy on failures and thermal transitions on each phone. On Windows log power source, actual clock behavior, memory pressure and energy over repeated matched runs after warm-up. Declare duration, cooldown and stop conditions before testing. The 67.6 W post-burst and 1.84 W P8 readings are point samples.
 
-**Foreground responsiveness (Slice 3+ promotion gate).** Pair the same scrolling, typing and video fixtures with AutoControl disabled, idle and under admitted inference. This gates autonomous effects rather than Slice 1–2 Guide. Measure input-to-render delay, frame times, dropped frames and STOP latency. Compare the same power mode, background load and display. Predeclare allowed regressions before holdout runs. Reject profiles that exceed them even if inference is fast. [Sereno, OSDI 2026](https://www.usenix.org/conference/osdi26/presentation/xin) motivates testing contention. Smartphone measurements cannot predict this laptop's degradation.
+**Foreground responsiveness (Slice 3+ promotion gate).** Pair the same scrolling, typing and video fixtures with KAYA disabled, idle and under admitted inference. This gates autonomous effects rather than Slice 1–2 Guide. Measure input-to-render delay, frame times, dropped frames and STOP latency. Compare the same power mode, background load and display. Predeclare allowed regressions before holdout runs. Reject profiles that exceed them even if inference is fast. [Sereno, OSDI 2026](https://www.usenix.org/conference/osdi26/presentation/xin) motivates testing contention. Smartphone measurements cannot predict this laptop's degradation.
 
 ### 4. Accessibility and language
 

@@ -1,4 +1,4 @@
-# 02 — Literature review and transfer to AutoControl
+# 02 — Literature review and transfer to KAYA
 
 **Revised December 26, 2026.** The original literature survey covered 17 papers. This chapter also indexes 16 supporting sources from the security and failure-analysis chapters. The review resolved all 33 original arXiv identifiers and checked metadata, abstracts and selected passages. Paper identity does not establish publication status, code license or reproducibility on the target laptop. The studies below motivate trials. No study certifies this implementation.
 
@@ -46,7 +46,7 @@ See [05](./05-safety-and-security.md) for the proposed controls. Match each thre
 
 | Paper and version | Scope and engineering interpretation |
 |---|---|
-| [Authorizing Agent Tool Calls on Clean Model State · 2612.15274v1](https://arxiv.org/abs/2612.15274v1) | Escrow attributes token sources at the serving boundary and evaluates targets using a fork of clean model state. AutoControl proposes deterministic application-side extraction. Name the adaptation explicitly and test it independently. |
+| [Authorizing Agent Tool Calls on Clean Model State · 2612.15274v1](https://arxiv.org/abs/2612.15274v1) | Escrow attributes token sources at the serving boundary and evaluates targets using a fork of clean model state. KAYA proposes deterministic application-side extraction. Name the adaptation explicitly and test it independently. |
 | [Securing Agentic AI with OS-Level Intent-Driven Capabilities · 2612.38895v1](https://arxiv.org/abs/2612.38895v1) | The authors call this a vision paper. Intent-derived capabilities are a proposed abstraction. They do not establish that matching app names provides OS-enforced confinement. |
 | [BadPhoneAgent: Benchmarking and Jailbreaking Phone-Use Agents for Social Media Misuse · 2612.34327v1](https://arxiv.org/abs/2612.34327v1) | A mobile social-app evaluation supplies the reported rates under its test conditions. Carry over the distinction between observed content and underlying state. Do not use those rates as Windows measurements. |
 | [M(IS)USE: Measuring Unrequested Data Access and Actions by Proactive AI Assistants · 2612.33818v1](https://arxiv.org/abs/2612.33818v1) | One replay returned eleven message bodies for one match. Attribute this example here, separate from the HPC session percentages. Audit what was read, what was emitted, and when. |

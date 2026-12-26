@@ -1,4 +1,4 @@
-# 06 — AutoControl System Architecture Blueprint
+# 06 — KAYA System Architecture Blueprint
 
 **Design candidate · December 26, 2026.** Windows first, Android independently gated. [11](./11-system-and-subsystem-design.md) owns the runtime, record layouts and slice order. [05](./05-safety-and-security.md) owns permission boundaries. This chapter connects them.
 
@@ -130,7 +130,7 @@ Coordinates use integer 0–1000 in the current content region. Native IDs (`#id
 
 Use the observation-only `DeviceOperator` protocol from [11](./11-system-and-subsystem-design.md). Gate every observation with a read grant. A separate executor accepts a single-use permit outside Guide. A completed OS call supplies evidence to the verifier. Only a verified postcondition advances the cursor.
 
-| Capability | Windows Driver (`autocontrol/perception/` & `execution/`) | Android Driver (`android/app/.../driver/`) |
+| Capability | Windows Driver (`kaya/perception/` & `execution/`) | Android Driver (`android/app/.../driver/`) |
 | :--- | :--- | :--- |
 | Capture | Window-scoped WGC with leases and transform metadata | Authorized window screenshot with cooldown and resource cleanup |
 | Tree | UIA MTA, bounded work and independent protection evidence | Accessibility nodes with display and IME checks |

@@ -1,6 +1,6 @@
-# 01 — Skydive research and implications for AutoControl
+# 01 — Skydive research and implications for KAYA
 
-**Revised December 26, 2026.** This chapter separates published product behavior, independent benchmarks and design hypotheses. Neither product timings nor benchmark results are AutoControl measurements.
+**Revised December 26, 2026.** This chapter separates published product behavior, independent benchmarks and design hypotheses. Neither product timings nor benchmark results are KAYA measurements.
 
 ## 1. Timeline and source boundaries
 
@@ -10,7 +10,7 @@
 
 ## 2. Interaction and performance
 
-The launch material describes live desktop video during action execution and a stream of audio tokens. This motivates overlapping perception and interaction. AutoControl starts with approved observations and PTT. A separate command recognizer and a local quantized model have different failure and latency characteristics. The public account does not establish a particular transport protocol or Windows input API.
+The launch material describes live desktop video during action execution and a stream of audio tokens. This motivates overlapping perception and interaction. KAYA starts with approved observations and PTT. A separate command recognizer and a local quantized model have different failure and latency characteristics. The public account does not establish a particular transport protocol or Windows input API.
 
 | Endpoint | Published observation | Interpretation for the project |
 |---|---|---|

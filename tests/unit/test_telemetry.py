@@ -3,8 +3,8 @@
 import unittest
 from dataclasses import replace
 
-from autocontrol.core.admission import Decision, Demand, Profile, assess
-from autocontrol.platform_win32 import (
+from kaya.core.admission import Decision, Demand, Profile, assess
+from kaya.platform_win32 import (
     GpuMemoryReading,
     RawMemoryCounters,
     build_sample,

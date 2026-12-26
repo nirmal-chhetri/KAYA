@@ -3,7 +3,7 @@
 import unittest
 from dataclasses import replace
 
-from autocontrol.core.admission import Decision, Demand, Profile, Sample, assess
+from kaya.core.admission import Decision, Demand, Profile, Sample, assess
 
 CPU = Profile(Demand(70, 30), Demand(200, 50))
 GPU = replace(CPU, gpu=Demand(120, 30), gpu_owner="server:1/adapter:0")

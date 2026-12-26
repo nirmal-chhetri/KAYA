@@ -46,8 +46,8 @@ The parser fixture and native adapters remain to be implemented. Store a version
 
 | Contract | Implementation | Independent expectations | Coverage boundary |
 |---|---|---|---|
-| Resource estimates | `autocontrol/core/admission.py` | `tests/unit/test_admission.py` | A single typed snapshot, matching GPU owner, positive peaks and reserves, age, available bytes and one-byte boundaries |
-| Single operation | `autocontrol/core/replay.py` | `tests/unit/test_replay.py` | Fixed synthetic toggle, explicit event order, receipt transitions, invalidation, restart and late evidence |
+| Resource estimates | `kaya/core/admission.py` | `tests/unit/test_admission.py` | A single typed snapshot, matching GPU owner, positive peaks and reserves, age, available bytes and one-byte boundaries |
+| Single operation | `kaya/core/replay.py` | `tests/unit/test_replay.py` | Fixed synthetic toggle, explicit event order, receipt transitions, invalidation, restart and late evidence |
 
 ## Contract for the synthetic toggle
 

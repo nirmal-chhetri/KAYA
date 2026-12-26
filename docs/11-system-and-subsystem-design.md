@@ -1,4 +1,4 @@
-# 11 — AutoControl system and subsystem design
+# 11 — KAYA system and subsystem design
 
 **Last updated:** December 26, 2026
 **Status · Slice 0 in progress.** [Component probes](./12-slice0-hardware-feasibility-results.md) and [offline tests](./13-engineering-and-verification.md) cover separate questions. Integrated hardware, safety and release gates remain open.
@@ -23,7 +23,7 @@ Build a local Windows 11 assistant with a separate Android 14–16 feasibility t
 
 The December 25 baseline and [December 26 component probes](./12-slice0-hardware-feasibility-results.md) are separate samples. Use [03](./03-hardware-and-models.md) for profile selection and live resource admission. No historical free-memory value is a launch threshold.
 * **GPU.** RTX 4050 Laptop, 6,141 MiB total, driver 610.91. Earlier readings showed 5,550–5,755 MiB free and P8 at 1.98 W. On December 26 the reported idle range was 5,750–5,854 MiB free. The 4B probe reported 3,873 MiB VRAM and 1,877 MiB free. The CPU probe reported P8 at 1.84 W with no VRAM change. GPU power-off remains unverified.
-* **CPU / iGPU** — AMD Ryzen 7 7840HS (8C/16T, AVX-512) and Radeon 780M. Compare a CPU-only battery profile against idle power with AutoControl disabled.
+* **CPU / iGPU** — AMD Ryzen 7 7840HS (8C/16T, AVX-512) and Radeon 780M. Compare a CPU-only battery profile against idle power with KAYA disabled.
 * **Memory** — 15.29 GB reported, about 2.5 GB free in the earlier sample and 2.22 GB on December 26. Target ≤450 MB (450,000,000 bytes) simultaneous summed working sets of WatchdogProc and CoreHostProc including HUD and speech. Include any additional non-model helper processes in the same cap. Separately report shared pages, private commit, server host memory, total system pressure and GPU residency. Target zero attributable WDDM fallback. Treat <900 MB as a separate proposed CPU server target. Count the server when deciding if the laptop can run the workload.
 * **Display:** `1920×1080` physical @ **`125%` DPI scaling** (`1536×864` logical; `DWMWA_EXTENDED_FRAME_BOUNDS` verified at `1920×1020` maximized above `60 px` taskbar).
 * **Windows installation.** The probe host had no local C or Rust compiler. Require prebuilt Windows x64 wheels for CPython 3.12.15 and verified prebuilt llama.cpp archives with isolated CPU and CUDA directories. The probe imported 16/16 modules with no source builds but installed conflicting OpenCV packages. Require a clean repeat of section 5.2. Git is development tooling.
@@ -136,7 +136,7 @@ Use a **writer-wait-free seqlock** per cache line (versioned in the session hand
 
 ## 4. Deep-Dive Design of All 10 Subsystems
 
-### Subsystem 1 — `spec/`, `DeviceOperator` Protocol & Canonical Schemas (`autocontrol/core/schemas.py`)
+### Subsystem 1 — `spec/`, `DeviceOperator` Protocol & Canonical Schemas (`kaya/core/schemas.py`)
 
 ```python
 from dataclasses import dataclass
@@ -270,11 +270,11 @@ Use one transition priority for every state, including model recovery, awaiting 
 
 ---
 
-### Subsystem 2 — `WatchdogProc` (`autocontrol/watchdog/win32_watchdog.py`)
+### Subsystem 2 — `WatchdogProc` (`kaya/watchdog/win32_watchdog.py`)
 
 * **Launch Contract (`-S` Direct Script Path — Zero `site.py` Dependency):**
   Spawned by `CoreHostProc` via:
-  `subprocess.Popen([sys.executable, "-S", str(watchdog_script), shm_name, halt_evt_name, ptt_evt_name, str(os.getpid())])` where `watchdog_script` is the verified absolute path in `autocontrol/watchdog/`.
+  `subprocess.Popen([sys.executable, "-S", str(watchdog_script), shm_name, halt_evt_name, ptt_evt_name, str(os.getpid())])` where `watchdog_script` is the verified absolute path in `kaya/watchdog/`.
   Keep the script stdlib-only and test imports under `-S`. Validate parent identity and session before registering the hidden message window. Check all return codes, including [RegisterHotKey](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey). No ready acknowledgement means no actuation. Declare native argument and return types before use. In particular distinguish HANDLE results, the [MapViewOfFile pointer](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-mapviewoffile) and the BOOL returned by [GetProcessMemoryInfo](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getprocessmemoryinfo).
 
 * Register keyboard Raw Input and the emergency chord `Ctrl+Alt+Backspace`. Evaluate double Escape as a second path. Reserve `Ctrl+Shift+Space` for PTT and register `Ctrl+Alt+Y` only for an outstanding approval. Observe release of **any** chord member, loss of focus and lost-device events. Hotkey notifications alone carry no authorization.
@@ -309,7 +309,7 @@ Use one transition priority for every state, including model recovery, awaiting 
 
 The normalized grid has 1,001 positions per axis. In offline nearest-grid round trips, 919 of 1,920 x positions lost precision. The separate absolute-input formula passed the tested ideal floor inverses. Verify actual pointer placement and target containment on mixed-DPI and negative-origin desktops. Reject a proposed hit if the error margin touches another control.
 
-#### 3.2 `T2` — Isolated COM MTA UIA Worker (`autocontrol/perception/win32_uia.py`)
+#### 3.2 `T2` — Isolated COM MTA UIA Worker (`kaya/perception/win32_uia.py`)
 * Initialize COM MTA on T2. Test `IUIAutomation2` with 250 ms connection and 400 ms transaction timeouts. A [provider timeout](https://learn.microsoft.com/en-us/windows/win32/api/uiautomationclient/nf-uiautomationclient-iuiautomation2-get_transactiontimeout) differs from the trial 250 ms whole-observation deadline. Reserve a single slot before enqueue. When a caller expires, discard stale results and release the slot only when the worker finishes. A stuck worker disables dependent operations. Verify [COM initialization and cleanup](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-coinitializeex) on the calling thread, including the first import of comtypes. Do not rely on another thread's import. Balance each successful initialization including `S_FALSE`. On `RPC_E_CHANGED_MODE` fail the worker setup. Never silently switch the Qt thread’s apartment.
 * Exclude the host, watchdog, overlay and all agent-owned windows from candidate targets. Check process and window lifetime independently of visible names.
 * Cache 13 [SDK properties](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-control-pattern-availability-propids) in the base observation.
@@ -343,7 +343,7 @@ Keep `D:\Models\AutoControl\bin\cuda` and `bin\cpu` separate, with models in `we
 * Keep four segments in order — fixed system instructions, explicit user goal, verified redacted history, then current scoped permissions and clearly delimited untrusted observation. Immutable data may still be untrusted. Never compact away grants, revocations or unresolved operations. Keep the authoritative ledger outside model text.
 * Count the full rendered template, multimodal chunks, delimiters, possible recall/crop and response reserve. Compact eligible history or refuse before overflow. Half the UTF-8 length is unsafe as a token ceiling. Compare reuse to cold calls after prefix edits, changed images and recovery. Schedule foreground requests ahead of optional calibration calls. Reject stale responses and bound queue age. The 882 tokens reported for one 720p input are a regression reference for that configuration only.
 
-#### 4.3 Dynamic Per-Step GBNF Compiler (`autocontrol/brain/gbnf.py`) & `conformal.py`
+#### 4.3 Dynamic Per-Step GBNF Compiler (`kaya/brain/gbnf.py`) & `conformal.py`
 Emit one complete command per response. Compile from actual IDs and capabilities of this observation. Reject unknown modes and unsupported platforms. Omit rules and references together. Validate the full parse, canonical arguments, target membership, policy and finish reason even when sampling used a grammar.
 
 **Worked example.** For `#1` button, `#2` editable field and `#3` scrolling pane, the following illustrative non-Guide subset has exactly one editable and one scrollable ID. Numbering from the counts would incorrectly select `#1` for both.
@@ -418,7 +418,7 @@ Present exact source, effect, payload preview, recipient, scope, expiry and deni
 
 ---
 
-### Subsystem 8 — Push-to-talk commands and optional keyword stop (`T4`, `autocontrol/voice/`)
+### Subsystem 8 — Push-to-talk commands and optional keyword stop (`T4`, `kaya/voice/`)
 
 * PTT interrupts admission on chord down. Resolve pending effects before acting on any new request. Keep hardware STOP active throughout. Capture an anchor only within an existing read grant. If the target changes, ask again. Close the microphone on release, loss of permission or interruption. Decode the final command once. Show the selected endpoint and live listening state. Exclude loopback and pseudo-inputs. Require a confirmed microphone route and cancel on loss or unexpected device or Bluetooth profile change.
 * Hands-free stop is a separate opt-in listener during supported active work. Repeat the Moonshine-Tiny English INT8 PTT probe first. Measure the full host with 8 s and 15 s caps. Refuse truncated commands. Evaluate Moonshine v2 and streaming KeywordSpotter separately. A 32 ms command decode mean measures neither recognition accuracy nor live interruption. A candidate pauses immediately. Confirm the phrase separately and require explicit resume after a stop. A keyword match cannot distinguish `stop` from the start of `stop the video`. Keep speech separate from authorization.
@@ -426,7 +426,7 @@ Present exact source, effect, payload preview, recipient, scope, expiry and deni
 
 ---
 
-### Subsystem 9 — Encrypted RAM Ring Buffer (`M_t`), Flight Recorder & Tracing-JIT AEPs (`autocontrol/memory/`)
+### Subsystem 9 — Encrypted RAM Ring Buffer (`M_t`), Flight Recorder & Tracing-JIT AEPs (`kaya/memory/`)
 
 1. **Optional image history.** Default off. With explicit permission retain at most 30 authorized steps in a byte- and age-bounded RAM ring using a maintained ChaCha20-Poly1305 implementation and session keys. Resolve `recall k` only within the current task and clearance. Recheck before display or inference. Remove expired entries and invalidate on revocation. Release raw, staging and derived buffers in all completion paths. Account for native copies and server caches. Do not promise secure erasure of OS-managed copies.
 2. **StepTrace.** Keep a bounded metadata-only RAM log. No automatic disk flush on completion, error or halt. Explicit export redacts content, paths, URLs and identifying fields, with retention and deletion controls. A hash chain alone cannot establish provenance or reconstruct an observation. Use separate consented or synthetic replay fixtures.
@@ -461,7 +461,7 @@ d:\PP\AutoControl\
 │   └── prompts/
 │       ├── system1_act.txt             # Immutable Segment 1 prompt (shared by Sys1 & Sys2!)
 │       └── system2_verify.txt          # Segment 4 recovery rubric appended on SYS2_RECOVER
-├── autocontrol/                        # Windows Phase 1 Python 3.12 Package
+├── kaya/                        # Windows Phase 1 Python 3.12 Package
 │   ├── __main__.py                     # Line 1 DPI-v2 init -> CLI / daemon entrypoint
 │   ├── config.py                       # Settings, D:\Models\AutoControl\{bin\cuda,bin\cpu,weights}, SHA-256
 │   ├── platform_win32.py               # OS adapter and session-owned resources
@@ -545,7 +545,7 @@ No slice has completed integrated acceptance. The table governs sequencing. Rech
 
 ### Build invariants
 
-* `mypy --strict` + `ruff check` clean across 100% of `autocontrol/`.
+* `mypy --strict` + `ruff check` clean across 100% of `kaya/`.
 * Keep platform imports in explicit adapters. Test direct and indirect imports from core, safety, brain and memory. The platform layer owns native handles, registration, storage and process lifetimes.
 * Give each resource one writer. Thread `T0` owns Qt widgets. `T1` owns the state machine, `AuthLedger`, `SagaLog` and `WatchdogShm` line 0. `WatchdogProc` owns line 1. `T2` owns all `IUIAutomationElement*` pointers. Thread labels in this chapter are independent of the safety test IDs in chapter 05.
 

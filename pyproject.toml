@@ -1,5 +1,5 @@
 [project]
-name = "autocontrol"
+name = "kaya"
 version = "0.1.0"
 description = "Local-first computer-use assistant (Windows Phase 1)"
 requires-python = ">=3.12,<3.13"
@@ -42,4 +42,4 @@ line-length = 100
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["autocontrol", "tests"]
+files = ["kaya", "tests"]

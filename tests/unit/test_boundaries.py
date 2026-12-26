@@ -1,10 +1,10 @@
-"""Enforce that autocontrol/core stays free of native, UI, device, network, and model imports."""
+"""Enforce that kaya/core stays free of native, UI, device, network, and model imports."""
 
 import ast
 import pathlib
 import unittest
 
-CORE_DIR = pathlib.Path(__file__).resolve().parents[2] / "autocontrol" / "core"
+CORE_DIR = pathlib.Path(__file__).resolve().parents[2] / "kaya" / "core"
 
 FORBIDDEN_ROOTS = frozenset({
     "asyncio",
@@ -29,8 +29,8 @@ FORBIDDEN_ROOTS = frozenset({
 })
 
 FORBIDDEN_PREFIXES = (
-    "autocontrol.platform_win32",
-    "autocontrol.supervisor",
+    "kaya.platform_win32",
+    "kaya.supervisor",
 )
 
 
@@ -62,4 +62,4 @@ class CoreBoundaryTests(unittest.TestCase):
                     and _is_forbidden(node.module)
                 ):
                     violations.append(f"{path.name}:{node.lineno}: from {node.module} import ...")
-        self.assertEqual(violations, [], f"Forbidden imports in autocontrol/core: {violations}")
+        self.assertEqual(violations, [], f"Forbidden imports in kaya/core: {violations}")

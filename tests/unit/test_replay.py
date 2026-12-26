@@ -3,9 +3,9 @@
 import unittest
 from itertools import permutations
 
-from autocontrol.core.admission import Decision
-from autocontrol.core.replay import Event, Receipt, Result, replay
-from autocontrol.core.replay import EventKind as K
+from kaya.core.admission import Decision
+from kaya.core.replay import Event, Receipt, Result, replay
+from kaya.core.replay import EventKind as K
 
 PROPOSE = Event(1, K.PROPOSAL)
 ACK = Event(2, K.PERSISTED)

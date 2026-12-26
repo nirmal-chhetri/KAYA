@@ -24,7 +24,7 @@
 
 [Malva](https://arxiv.org/abs/2610.31698v1) reports 335 confirmed failures in 40 applications. Of the applications, 90% had multiple defect types. Of the failures, 86.6% involved incorrectness. The subset with wrong behavior and no fail-stop signal was 119 of 335, about 35.5%. These denominators answer different questions.
 
-Use the eleven categories to select test fixtures. The rounded prevalence in the original survey describes the studied applications. It cannot predict the rate of an AutoControl failure.
+Use the eleven categories to select test fixtures. The rounded prevalence in the original survey describes the studied applications. It cannot predict the rate of an KAYA failure.
 
 | # | Pattern and surveyed app prevalence | Controlled example | Required outcome |
 | :-: | :--- | :--- | :--- |
