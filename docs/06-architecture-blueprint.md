@@ -1,148 +1,144 @@
 # 06 — AutoControl System Architecture Blueprint
 
-This document defines the concrete engineering architecture for **AutoControl**—synthesizing our research on OpenAI Skydive, `MiniSkydive`, `BlinkAgent`, `FireAnt`, `ExecDroid`, `LedgerGate`, `MobileGrail`, and `Vigil` into a clean, modular, **100% local (zero-API)** system spanning **Windows (Phase 1)** and **Standalone Android (Phase 2)**.
+**Design candidate · December 26, 2026.** Windows first, Android independently gated. [11](./11-system-and-subsystem-design.md) owns the runtime, record layouts and slice order. [05](./05-safety-and-security.md) owns permission boundaries. This chapter connects them.
 
 ---
 
 ## 1. Core Architectural Principles
 
 1. **Zero Cloud APIs:** Every component—VLM inference, streaming STT, UI tree extraction, safety verification, and session memory—runs locally on user hardware.
-2. **Decoupled Full-Duplex Runtime (`MiniSkydive`):** Continuous audio + visual perception threads run independently from action execution, enabling proactive actions while speaking and instant cancellation on barge-in.
-3. **Single-Model System 1 + System 2 (`MiniSkydive` + `Qwen3.5`):** One local model weight (`qwen3.5:4b` on PC; `qwen3.5:2b` on Android) switches between **System 1 (`think=false`)** for immediate line-by-line action bursts and **System 2 (`think=true`, low effort)** for post-action verification, error recovery, and history recall.
-4. **Hybrid Perception & Execution (`BlinkAgent` + `FireAnt` + `MobiCLI`):**
-   - Prefer structured OS trees (**batched COM `FindAllBuildCache`** Windows UIA / Android `AccessibilityNodeInfo`) + **Windows built-in WinRT OCR (`Windows.Media.Ocr`)** and native OS primitives (launch app, `ACTION_SET_TEXT`, URL open) whenever available.
-   - Fall back seamlessly to **active-window `HWND` WGC frames** (or 1280×720 PC / 540×1200 Android) + **Coarse-to-Fine 1:1 `384×384` `ZoomClick` Cropping** (`min(384, cap_w) × min(384, cap_h)`) for small desktop icons and canvas/custom UIs.
-5. **GBNF-Constrained Line-by-Line Action DSL & KV-Cache-Aligned Prompting (`MiniSkydive` + `BlinkAgent`):**
-   - Minimizes decoded tokens (crucial for mobile NPU/GPU decode bottlenecks and sub-second desktop responsiveness) and allows streaming execution on every newline!
-   - Passes a **per-step dynamic GBNF grammar** to `llama-server` during System 1 (`think=OFF`) constraining valid verbs and live `#id`/`@id` bounds at token-sampling time (**0% syntax errors and 0% hallucinated out-of-range element IDs by construction**).
-   - Enforces a **strict KV-cache-preserving prompt layout** (100% static prefix → immutable goal + `DeicticAnchor` → epoch-batched history → dynamic `AuthLedger`/timestamp/screen strictly at the suffix) + client-side `num_ctx` token budgeting and high-precision `mmproj` (`BF16`/`Q8_0`).
-6. **Statechart Concurrency, Pinned Authorization Ledger & RAM-First Archive (`MiniSkydive` + `LedgerGate` + `MobileGrail` + `Escrow`):**
-   - Runs the full-duplex core as an **explicit finite statechart with monotonic `(session_epoch, turn_gen)`** checked atomically at the Executor and Approve UI—preventing stale System 2 recoveries or late approvals from racing against barge-in or kill-switch interrupts.
-   - Zero-LLM rule-based epoch compaction strips raw images from older turns while archiving recent frames strictly in a **RAM-only encrypted ring buffer (`M_t`) by default** (zero plaintext SSD screenshots against user-mode infostealers; optional DPAPI/Keystore disk replay).
-   - Security authorization state lives in a pinned ledger immune to compaction, enforced by an **Algebraic Effect Lattice**, **Escrow clean-state target checks**, **multilingual + fail-closed icon-only Policy Shield**, **TOCTOU focus re-verification**, and **Layer 1–7 hardening** (see [05-safety-and-security.md](./05-safety-and-security.md), [07-blind-spots-and-mitigations.md](./07-blind-spots-and-mitigations.md), and [10-methodology-intuitive-scientific-engineering.md](./10-methodology-intuitive-scientific-engineering.md)).
-7. **Human-Centered Co-Pilot UX (Guide Mode First + Deictic Pointing + Ghost Legibility):**
-   - Treats **Guide Mode** (non-destructive visual highlighting with zero input injection) as a first-class shipping feature for unfamiliar UIs and sensitive portals—while collecting empirical click calibration data.
-   - Captures a **`DeicticAnchor`** (live cursor `(x, y)`, UIA node under cursor, active selection) on every Push-to-Talk summon (*"put-that-there"*), and renders a brief `250 ms` **Ghost Legibility halo** on invisible UIA/OS actions so the user retains effortless situational awareness without mousejacking.
+2. **Concurrent observation, serialized effects.** A separate watchdog monitors stop input. The orchestrator limits pending work, prioritizes cancellation and admits one complete action per fresh observation. A progress stream can update the HUD without triggering execution.
+3. **One local inference service.** The reported Qwen3.5 paths are 4B CUDA vision and 0.8B CPU text. The 2B AC alternative and 4,096-position battery context require their own trials. Use non-streaming System 1 with dynamic grammar. System 2 can replan a verified failure. Unknown outcomes go to reconciliation. Neither system grants authority.
+4. **Least necessary observation.** Check scope before any content read. Prefer native semantics when available. Restrict OCR, image fallback and crop refinement to approved sources. No automatic full-monitor fallback.
+5. **Independent policy.** Keep grants and receipts outside model context. Share the same validator and verifier across direct requests, model proposals and macros. Cache reuse is an optimization.
+6. **Guide first.** Display a verified landmark, wait for the person and observe the result. The Guide process path never receives an actuator. Cursor and selection anchors are contextual hints only. A second independently pointed object requires another scoped anchor.
 
 ---
 
 ## 2. High-Level System Architecture
 
+The baseline has three Windows processes. Additional worker processes are experimental. The following diagram shows logical transitions inside the orchestrator. The watchdog and local inference service communicate with it through the interfaces in [11](./11-system-and-subsystem-design.md). Each return to observation invalidates the preceding turn.
+
+### Selecting an observation path
+
+The [December 26 measurements](./12-slice0-hardware-feasibility-results.md) put warm visual prefill at 675.2 ms and dense OCR alone above the 175 ms perception goal. Choose the least expensive path that supplies all required evidence.
+
+1. Start with authorized native semantics and independent protection checks. Omit an image when the observation is sufficient.
+2. Request a scoped OCR pass or visual proposal only when permitted and needed. Apply the observation deadline to evidence collection. After clearance, give inference a separate request deadline within the step budget. If any required evidence expires, invalidate that turn. Hand off when the evidence cannot be obtained.
+3. Recheck the target after inference. A cache hit, an eligible ID and a successful parse cannot establish that the intended control is still present. An unsupported model profile leads to a fresh authorized observation through a supported route or a manual handoff.
+
+### Orchestrator states
+
 ```mermaid
-flowchart TB
-    subgraph Inputs["Async Perception Layer (CPU)"]
-        V["Streaming Voice Thread<br/>sherpa-onnx (Moonshine / SenseVoice) + Silero VAD"]
-        S["Screen Watcher Thread<br/>WGC (Windows) / MediaProjection (Android)<br/>Downscale + Pixel Diff"]
-        T["Accessibility Tree Extractor<br/>Windows UIA / Android AccessibilityNodeInfo"]
-    end
-
-    subgraph Core["Shared Full-Duplex Core Engine (Statechart + gen_id)"]
-        BUS["Statechart & Interrupt Controller<br/>wake(t) · monotonic (epoch, gen) · DeicticAnchor"]
-        LEDGER["Pinned Authorization Ledger<br/>(Authorized Goal, Params, Effect Scope, Commits)"]
-        CTX["Bounded Rolling Context H_t<br/>(Recent Frames + Pruned Text Logs)"]
-        MEM["RAM-Only Encrypted Ring Buffer M_t<br/>(Zero-SSD Default · Optional DPAPI Flight Recorder)"]
-        AEP["Tracing-JIT Workflow Cache (AEPs)<br/>(Guarded Macros -> Deoptimize to VLM on Drift)"]
-    end
-
-    subgraph Brain["Local Model Runtime (RTX 4050 6GB / Battery 780M 0.8B / Android llama.cpp)"]
-        S1["System 1: Fast Mode (think=OFF + GBNF Grammar)<br/>Streams valid compact line-by-line DSL"]
-        S2["System 2: Post-Action Verify (think=ON)<br/>Verifies post-action frame, semantic drift, recall"]
-    end
-
-    subgraph Exec["Safety & OS Execution Layer"]
-        SHIELD["Deterministic Policy Shield (~2ms)<br/>Effect Lattice · Multilingual/Icon Fail-Closed · TOCTOU"]
-        KILL["GIL-Free Hardware Watchdog (<10ms)<br/>WM_INPUT Raw Input · RegisterHotKey · Android Stop Pill"]
-        ACT["Platform Operator<br/>Win32 SendInput + MTA UIA / Android AccessibilityService"]
-        HUD["Transparent HUD Overlay<br/>Status Pill · Ghost Legibility Halo · Guide Mode · Captions"]
-    end
-
-    V --> BUS
-    S --> BUS
-    T --> BUS
-    BUS --> CTX
-    BUS -->|barge-in stop| KILL
-    LEDGER --> S1
-    LEDGER --> S2
-    CTX <--> S1
-    CTX <--> S2
-    MEM <-->|recall_history| S2
-    AEP -.->|fast match| SHIELD
-    S1 -->|line-by-line stream| SHIELD
-    S2 -->|verified plan / tool| CTX
-    KILL -->|abort queue| ACT
-    SHIELD -->|approved| ACT
-    SHIELD -->|overlay / confirm prompt| HUD
-    ACT -->|post-action screen| S
+stateDiagram-v2
+    [*] --> IDLE
+    IDLE --> LISTENING : PTT
+    IDLE --> OBSERVING : scoped text request
+    LISTENING --> OBSERVING : scoped command
+    LISTENING --> IDLE : cancelled
+    OBSERVING --> AWAIT_HUMAN : insufficient evidence
+    OBSERVING --> FAST_JIT : approved template available
+    OBSERVING --> POLICY_CHECK : deterministic candidate
+    OBSERVING --> SYS1_INFER : model needed
+    FAST_JIT --> POLICY_CHECK : guard holds
+    FAST_JIT --> OBSERVING : guard fails before release
+    SYS1_INFER --> POLICY_CHECK : complete proposal
+    SYS1_INFER --> AWAIT_HUMAN : invalid or ambiguous
+    POLICY_CHECK --> GUIDE_WAIT_CLICK : display verified mark
+    GUIDE_WAIT_CLICK --> OBSERVING : relevant user action
+    POLICY_CHECK --> AWAIT_HUMAN : confirm or clarify
+    AWAIT_HUMAN --> POLICY_CHECK : fresh bound decision
+    AWAIT_HUMAN --> OBSERVING : changed context
+    AWAIT_HUMAN --> IDLE : denied
+    POLICY_CHECK --> IDLE : verified completion or refusal
+    POLICY_CHECK --> OBSERVING : wait or new evidence
+    POLICY_CHECK --> EXECUTING : effect permit outside Guide
+    EXECUTING --> OBSERVING : guard failed before release
+    EXECUTING --> SETTLE_VERIFY : submitted
+    EXECUTING --> RECONCILING : partial or unknown
+    SETTLE_VERIFY --> OBSERVING : verified effect
+    SETTLE_VERIFY --> SYS2_RECOVER : proved no effect
+    SETTLE_VERIFY --> RECONCILING : uncertain outcome
+    SYS2_RECOVER --> POLICY_CHECK : new proposal
+    SYS2_RECOVER --> AWAIT_HUMAN : recovery exhausted
+    RECONCILING --> OBSERVING : independently resolved
+    RECONCILING --> AWAIT_HUMAN : manual resolution
+    HALTED --> IDLE : explicit restart when clear
+    SUSPENDED_GAME --> IDLE : cleared and resumed
 ```
 
----
+### Global transitions
+
+Apply these rules from **every state** before the local arrows above, including while waiting for approval or a provider result. They are omitted from the drawing to avoid duplicating edges.
+
+| Priority | Event | Next state and admission rule |
+|---|---|---|
+| 1 | STOP, peer loss or liveness timeout | HALTED. Revoke permits and outstanding approvals. Retain unresolved receipts. |
+| 2 | Game conflict or protected surface | SUSPENDED_GAME for a game, otherwise HALTED. Stop acquisition and input. |
+| 3 | Revocation, resource pressure or PTT interrupt | Cancel outstanding work. Revocation disarms. On pressure disarm the affected profile, reconcile pending work and wait for fresh admission. PTT may enter LISTENING only if permitted and clear of higher priorities. Pending effects require reconciliation before action. |
+| 4 | Remaining callbacks | Ignore stale generations. Route late evidence only to its original receipt. |
+
+Restart never replays pending work. A decision requiring manual resolution cannot issue an execution permit. Ignore PTT while suspended or halted. Guide advancement needs the expected target and postcondition, not an arbitrary click.
+
+### Failure boundaries and supervision
+
+Separate ownership from deployment. [Windows threads](https://learn.microsoft.com/en-us/windows/win32/procthread/about-processes-and-threads) share an address space. A hung provider and a native crash require different tests. [Microreboot, OSDI 2004](https://www.usenix.org/legacy/event/osdi04/tech/full_papers/candea/candea_html/) motivates replaceable logic with authoritative state stored elsewhere. [Chrome site isolation](https://www.usenix.org/conference/usenixsecurity19/presentation/reis) illustrates a resource trade-off in another system. Measure overhead here.
+
+| Failure | State to preserve | Required behavior |
+|---|---|---|
+| Coordinator, watchdog, policy or ledger lost | STOP latch and protected unresolved receipts | Disarm all effects. Start a fresh session only after reconciliation and a new handshake. |
+| UIA, vision or OCR worker lost | Grants outside the worker, subject to revalidation | Retire native pointers, frame leases and affected observations. Reobserve through another authorized path only if it independently supplies every required check. |
+| Inference or speech worker lost | Verified task progress, revocations and pending receipts | Cancel the turn. Discard prompt or audio buffers. Offer text or a verified direct route only after fresh checks. |
+| HUD or trusted controls lost | Independent physical STOP and receipt status | Withdraw guidance, cancel approvals and disarm interactive work until controls and capture exclusion are verified again. |
+| Optional history or macro store fails | Required recovery journal remains separate | Disable the affected feature. A failed required receipt store blocks effects. |
+
+Here **peer loss** in the global table means a safety peer. Optional worker failure invalidates dependent work. Loss of required evidence always closes that path. A native crash in the shared host still triggers full host-loss handling.
+
+The coordinator supervises each worker from disabled through starting, ready, busy, draining and stopped. Missed deadlines or invalid results quarantine the worker. Before replacement confirm exit or keep it unavailable. Use a fresh worker generation and reject old replies, even within one turn. Define per-profile startup and request deadlines, byte and queue limits, retry budget and cooldown before enabling automatic restarts. Default to no automatic restart. A heartbeat alone cannot validate a result. Never restart an uncertain effect.
 
 ## 3. Unified Cross-Platform Action DSL (Shared by Windows & Android)
 
-Inspired by `MiniSkydive`'s streaming line-by-line commands and `BlinkAgent`'s token-minimization findings, the VLM emits **one compact command per line** (no verbose markdown or nested JSON boilerplate in System 1).
+Accept one complete command per response. The following vocabulary describes possible operations. Emit only the subset supported by the current mode, adapter, observation and grant.
 
-Coordinates are **normalized `0..1000`** (`x` left-to-right, `y` top-to-bottom), or reference an **Accessibility Element ID `#id`** directly!
+Coordinates use integer 0–1000 in the current content region. Native IDs (`#id`) and OCR boxes (`@id`) expire with the observation. A model may use an OCR box for localization only after content clearance. An effect still needs independent target verification. Compare the full parsed reference, including its namespace. A valid `@17` can still be wrong for a task that requires `@1`. Invalidate both on a new observation.
 
 | Command | Syntax | Example | Description |
 | :--- | :--- | :--- | :--- |
-| **Click Element (Preferred)** | `click #<id>` | `click #14` | Clicks center of Accessibility node `#14` (immune to coordinate drift!). |
+| Native target | `click #<id>` | `click #14` | Resolve the same verified target again. Invoke only when semantics match. |
+| OCR target | `click @<id> [left\|right\|double]` | `click @4 left` | Vision only. Require fresh independent identity, hit testing and matching semantics. Omit when unsupported. |
 | **Click Coords (Fallback)** | `click <x> <y> [left\|right\|double]` | `click 420 185` | Clicks normalized coordinate `(x, y)` (supports optional coarse-to-fine zoom). |
 | **Hover (Menus/Tooltips)** | `hover <x> <y>` or `hover #<id>` | `hover #8` | Moves cursor without clicking to reveal hover-only menus/tooltips. |
 | **Type / Set Text** | `type <text>` or `set #<id> <text>` | `set #7 quarterly report` | Uses direct `ValuePattern`/`ACTION_SET_TEXT` if `#id` given, else `KEYEVENTF_UNICODE` keystrokes (never pollutes clipboard). |
 | **Hotkey / System Key** | `key <combo>` | `key ctrl+s` / `key back` | OS keyboard chord (Windows) or global system key (`back`, `home`, `recents` on Android). |
-| **Scroll / Swipe** | `scroll <x> <y> <dy>` / `swipe <x1> <y1> <x2> <y2>` | `scroll 500 500 -400` | Scrolls wheel (Windows) or dispatches gesture swipe (Android). |
-| **Launch App / URL** | `open <target>` | `open notepad` / `open https://...` | Hybrid OS-native shortcut (skips 3–5 GUI clicks!). |
-| **Visual Overlay (Guide)** | `mark #<id> <label>` or `mark <x1> <y1> <x2> <y2> <label>` | `mark #14 Export` | Draws non-destructive Guide highlight box & label on the HUD (`x1 y1 x2 y2` in `0..1000`; valid terminal step in Guide Mode). |
+| Scroll or swipe | `scroll #<id> <steps>` or `swipe <x1> <y1> <x2> <y2>` | `scroll #3 1` | Signed logical steps, positive toward later content. Start with ±1. Swipe only on Android with vision and an approved gesture region. |
+| Launch | `open <target>` | `open notepad` | Verified application alias or independently validated authorized URL only. |
+| Guide | `mark #<id> <label>` or `mark <x1> <y1> <x2> <y2> <label>` | `mark #14 Export` | Highlight only. A permitted OCR ID is also valid. Reject line breaks and pipe separators in the decoded label. |
+| Refinement | `zoom <x> <y>` | `zoom 420 185` | Request one authorized crop. Never convert a crop request into a click. |
 | **Scoped File Tool** | `fs <op> <json_args>` | `fs trash {"path":"..."}` | Scoped local `list`/`move`/`copy`/`rename`/`trash`/`write` (`shell=False`, Recycle-Bin + Saga rollback). |
 | **Recall Frame** | `recall <step>` | `recall 3` | Decrypts recent frame `<step>` from `EncryptedRamRingBuffer` on demand. |
 | **HUD Caption Reply** | `say <short message>` | `say Opening Settings now` | Renders live caption bubble in HUD (avoids speaker→mic echo). |
 | **Wait / Settle** | `wait <ms>` | `wait 600` | Explicit settle pause for loading animations. |
 | **Finish / Clarify** | `done <summary>` / `ask <question>` | `done Saved the file` | Completes active task or asks user a concise question. |
 
-*Notice the token efficiency:* `click #14` is **3 tokens** (~30 ms on RTX 4050; ~300 ms on mobile NPU) versus ~35–98 tokens for JSON + CoT!
+**Strict file schemas.** All fields are strings. `list` requires `path` and optionally `pattern`. `move`, `copy` and `rename` require `src` and `dst`. `trash` requires `path`. `write` requires `path` and `content`. Reject duplicate or extra fields, unsafe paths, malformed escapes, excess size and any mismatch between verb and grants. Never allow model-supplied shell commands or overwrite flags. File operations are unavailable in Guide and on Android until explicitly supported.
+
+**Validation.** A `set` target must be a currently verified writable control. `type` requires the authorized focused field. Disable `fill`. Restrict keys to supported layouts, exclude reserved chords and require purpose-specific authorization. Bound waits and recall as specified in 11. Reject any trailing or truncated response. Measure actual template tokens on each profile. Keep display label restrictions separate from literal text. Use one complete example per line in prompts.
 
 ---
 
 ## 4. Platform Operator Abstraction (Shared Core, Swappable OS Drivers)
 
-Both Windows and Android implement the same async `DeviceOperator` interface (authoritative full definition in [11-system-and-subsystem-design.md](./11-system-and-subsystem-design.md)):
-
-```python
-class DeviceOperator(Protocol):
-    async def observe(self, *, need_image: bool = True, force_ocr: bool = False) -> ObservationBundle: ...
-    async def capture_deictic_anchor(self) -> DeicticAnchor: ...
-    async def execute(self, action: ActionAST, obs: ObservationBundle) -> ExecResult: ...
-    def render_hud(self, view_model: HudViewModel) -> None: ...
-```
+Use the observation-only `DeviceOperator` protocol from [11](./11-system-and-subsystem-design.md). Gate every observation with a read grant. A separate executor accepts a single-use permit outside Guide. A completed OS call supplies evidence to the verifier. Only a verified postcondition advances the cursor.
 
 | Capability | Windows Driver (`autocontrol/perception/` & `execution/`) | Android Driver (`android/app/.../driver/`) |
 | :--- | :--- | :--- |
-| **Screen Capture** | `Windows.Graphics.Capture` (`windows-capture` `start_free_threaded()`, `33 ms` interval, `DWMWA_EXTENDED_FRAME_BOUNDS`, excludes HUD via `WDA_EXCLUDEFROMCAPTURE`) | Silent **`AccessibilityService.takeScreenshot()`** (on-demand ≤ 1 Hz, native `ERROR_TAKE_SCREENSHOT_SECURE_WINDOW` on `FLAG_SECURE`, downscaled to 540×1200) |
-| **UI Tree & Local OCR** | **Isolated COM MTA thread** batched `IUIAutomation2` (`FindAllBuildCache`, `ConnectionTimeout=250ms`, `TransactionTimeout=400ms`, ~26 ms) + Windows built-in **`Windows.Media.Ocr`** (1080p, ~156 ms CPU) | `AccessibilityService` (`AccessibilityNodeInfo` tree, primary zero-popup layer) |
-| **Input Injection** | Per-Monitor-DPI-v2 Win32 `SendInput` (`KEYEVENTF_UNICODE` per-codepoint) + modal-safe UIA `Invoke`/`SetValue` + atomic `EpochPair` & TOCTOU `HWND` re-check | `AccessibilityService.dispatchGesture` + `ACTION_SET_TEXT` + `performGlobalAction` + IME-inset guard |
-| **Native Shortcuts** | Validated closed `app_aliases` & `https?://` launch (`subprocess.Popen(..., shell=False)`, zero raw `ShellExecute`), scoped `fs` tools (Win32 Job Objects, Recycle-Bin + Saga rollback) | `PackageManager` launch intent, deep links |
-| **Overlay HUD** | Dual-window PySide6 HUD (`OverlayCanvasWindow` click-through + `ControlPillWindow` auto-dodge & 3-factor UIA-immune Approve) + `250 ms` Ghost Legibility halo | `SYSTEM_ALERT_WINDOW` minimal non-obscuring pill + transparent canvas |
-| **Kill Switch** | **GIL-free `WM_INPUT` + `RegisterHotKey` + `100 Hz` `GetCursorPos()`** watchdog (`Esc×2` + Precision-Touchpad-safe drift `> 60 px` + forced modifier `KEYUP` + anti-cheat auto-suspend) | Floating always-on-top red STOP button + Volume-Down double-press |
-| **Local Inference** | Isolated `bin\cuda\llama-server.exe` (+`cudart` DLLs) & `bin\cpu\llama-server.exe` (`127.0.0.1:8081` + Bearer auth + **System 1 GBNF grammar** + `stream=false` `logprobs`) + **Battery-first watchdog** (`Qwen3.5-4B` AC / `2B` Quiet / **`0.8B` text-only via `bin\cpu\llama-server.exe` AVX-512 on battery keeping RTX 4050 in `0 W` `D3cold`**) | Embedded `llama.cpp` JNI (`0.8B` text-first / `Qwen3.5-2B` Q4_K_M on-demand, auto-unload `90 s`) + **optional encrypted LAN offload to `CoreHostProc` mTLS proxy** |
-| **Local Voice** | **Push-to-Talk default (`Ctrl+Shift+Space`)** + optional wake-word (`openWakeWord`) + `sherpa-onnx` (`Moonshine-Tiny`/`Base` or `SenseVoice-Small`) | **Tap-to-Talk default** + `sherpa-onnx` Android AAR (`Moonshine-Tiny` + Silero VAD) |
+| Capture | Window-scoped WGC with leases and transform metadata | Authorized window screenshot with cooldown and resource cleanup |
+| Tree | UIA MTA, bounded work and independent protection evidence | Accessibility nodes with display and IME checks |
+| Actuation | UIA or supported SendInput path after policy | Verified node action or explicitly supported gesture after policy |
+| UI and STOP | Passive overlay, trusted controls, independent input watchdog | Non-obscuring controls and tested independent interruption |
+| Inference | Owned loopback server with isolated CPU/CUDA directories | Bounded local service, device-specific CPU or Vulkan validation |
+| Audio | User-selected PTT first | Permission-scoped PTT and lifecycle teardown |
 
----
+## 5. First integration scenario
 
-## 5. Phased Implementation Roadmap
-
-### Phase 1 — Windows Desktop MVP (`d:\PP\AutoControl`)
-* **Milestone 1.1 — Foundations & Protocol:** `uv` Python 3.12 project, `spec/` (`dsl_grammar.gbnf.tmpl`, multilingual `policy_rules.json`), `autocontrol/core/schemas.py` (Statechart + `EpochPair`, Algebraic Effect AST, `ActionAST`/`AffordanceNode`/`AuthLedger`/`DeicticAnchor` schemas), unit tests.
-* **Milestone 1.2 — Local Perception & Input Drivers:** `Windows.Graphics.Capture` screen watcher with pixel-diffing, **isolated COM MTA `IUIAutomation2`** (`250/400 ms` timeouts) + 1080p WinRT OCR fusion, DPI-aware Win32 `SendInput` + UIPI elevation detector.
-* **Milestone 1.3 — Safety & Kill-Switch First:** **GIL-free `WM_INPUT` Raw Input + `RegisterHotKey` watchdog** (`Esc×2` + mouse override + forced modifier `KEYUP`), multilingual/icon-only fail-closed Policy Shield, `AuthLedger`, Recycle-Bin + Saga rollback, and **RAM-only encrypted `M_t` ring buffer**.
-* **Milestone 1.4 — Local Brain (`Qwen3.5` via `llama-server`):** Local `llama-server` setup with models on `D:\`, **Gated DeltaNet cache parity test**, **per-step GBNF-constrained** System 1 streaming + post-action System 2 verification + zero-LLM rolling compaction + battery `0.8B` CPU/780M `D3cold` path.
-* **Milestone 1.5 — Guide Mode HUD & Streaming Local Voice:** PySide6 click-through HUD (**Guide Mode** highlights + `250 ms` Ghost Legibility halo + auto-dodge status pill + Approve/Deny banner), plus Push-to-Talk `sherpa-onnx` (`Moonshine-Tiny` / `SenseVoice`) + `DeicticAnchor` cursor/selection capture + Bluetooth-safe internal mic filter.
-* **Milestone 1.6 — 3-Tier Evaluation, Conformal Calibration & Flight Recorder:** Ship the **Event-Sourced Flight Recorder + Offline Replay Simulator**, compute **Split Conformal click-confidence calibration** from Guide Mode runs, and run the **3-tier benchmark suite** (Tier A: 10-task CI smoke/latency regression; Tier B: 40–50 stratified real-app tasks tracking P50/P95/P99 latency, VRAM/RAM, Joules/task, and paired McNemar's significance; Tier C: 20 perturbation + security tests `T1`–`T12` from [05-safety-and-security.md](./05-safety-and-security.md)) before enabling everyday autonomy.
-
-### Phase 1.5 — Reusable Workflow Compilation (Tracing-JIT AEPs, `ExecDroid`-Inspired)
-* Add local **Agentic Execution Program (AEP)** recorder/cache storing multi-modal anchor guards (`AutomationId` + semantic `Name` + role): recurring routines execute in `< 200 ms` with zero VLM calls and **deoptimize cleanly back to the VLM** if any app update breaks a guard.
-
-### Phase 2 — Standalone On-Device Android App (`d:\PP\AutoControl\android\`)
-* **Milestone 2.1 — Kotlin App Skeleton & Onboarding:** Foreground Service, AccessibilityService + Restricted Settings setup guide, `SYSTEM_ALERT_WINDOW` floating pill + Stop button, `FLAG_SECURE` detector.
-* **Milestone 2.2 — Accessibility-First On-Device Loop:** `AccessibilityNodeInfo` serializer + IME-inset guard + `llama.cpp` KleidiAI/Vulkan JNI running `Qwen3.5-0.8B`/`2B` (text-only fast path first, proving ultra-fast on-device control without burning battery).
-* **Milestone 2.3 — On-Demand Visual Grounding + Offline Voice:** Add silent **`AccessibilityService.takeScreenshot()`** (`ERROR_TAKE_SCREENSHOT_SECURE_WINDOW` aware) + `Qwen3.5-2B` vision projector (`mmproj`) fallback + `sherpa-onnx` Android AAR (`Moonshine-Tiny`) + Android Keystore privacy.
-* **Milestone 2.4 — Mobile Safety & NPU Optimization:** Port deterministic Policy Shield + `AuthLedger`, verify LMK/thermal (`currentThermalStatus`) behavior, optional encrypted home-LAN PC offload, and explore LiteRT-LM / ExecuTorch QNN NPU acceleration.
+Run independent fixtures. Guide must retire stale marks and inject nothing. A replaced target, STOP or missing required detector before release forbids submission. In an otherwise valid effectful fixture delay confirmation after release, verify the expected change and require exactly one submission. STOP after release prevents any further submission and leaves the original outcome for reconciliation. See [offline fixtures](./13-engineering-and-verification.md) and [11, section 6](./11-system-and-subsystem-design.md).

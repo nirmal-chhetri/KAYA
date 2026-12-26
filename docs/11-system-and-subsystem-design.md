@@ -1,92 +1,92 @@
-# 11 — Complete System, Subsystem & Engineering Development Specification
+# 11 — AutoControl system and subsystem design
 
-**Last updated:** December 26, 2026  
-**Status:** Production Engineering Specification — Multi-Pass Verified (Authoritative Spec for Slices 0–5)  
+**Last updated:** December 26, 2026
+**Status · Slice 0 in progress.** [Component probes](./12-slice0-hardware-feasibility-results.md) and [offline tests](./13-engineering-and-verification.md) cover separate questions. Integrated hardware, safety and release gates remain open.
 **Companion Docs:** [05-safety-and-security.md](./05-safety-and-security.md) · [06-architecture-blueprint.md](./06-architecture-blueprint.md) · [08-bottleneck-solutions.md](./08-bottleneck-solutions.md) · [10-methodology-intuitive-scientific-engineering.md](./10-methodology-intuitive-scientific-engineering.md)
 
-This document is the **authoritative, implementation-ready system and subsystem design** plus our **end-to-end engineering and development playbook** for **AutoControl**. Every process boundary, shared-memory byte offset, Win32/COM/WinRT API quirk, coordinate equation, dynamic GBNF rule, `llama-server` wire contract, security check, and test gate is specified so an engineer can build Slices 0–5 directly without guessing.
+This document defines the proposed runtime and delivery order. [05](./05-safety-and-security.md) defines safety rules and T1–T12. [10](./10-methodology-intuitive-scientific-engineering.md) defines how to measure outcomes. Earlier research supplies hypotheses. In a conflict, suspend the affected capability until the contracts and tests agree. [07](./07-blind-spots-and-mitigations.md) maps the review findings to regression cases.
 
 ---
 
 ## 1. System Intent, Hard Constraints & Anti-Goals
 
-### 1.1 Intent & High-ROI Product Wedge
-Build a **100% local, zero-cloud-API, full-duplex collaborative computer-use agent** for **Windows 11 (Phase 1)** and **Standalone Android 14–16 (Phase 2)** anchored around four workflows where local 2B–4B models genuinely outperform manual effort:
-1. **Interactive Guide Mode (First-Class Product Feature):** Live visual pointing/highlighting (`mark`) through unfamiliar menus and sensitive web portals with **zero input injection** and zero account/security risk.
-2. **Reflex Co-Pilot (< 1 s):** Deictic Push-to-Talk (*"Put-That-There"* cursor/selection anchor + short voice/text command) for instant form fills, navigation, and settings changes.
-3. **Bounded Batch Chores:** Scoped local file organization (`fs` primitives), PDF/OCR field extraction, and cross-app copy-free transfers backed by Recycle-Bin + Saga rollback.
-4. **Tracing-JIT Personal Macros (AEPs):** Compiling verified multi-step routines into `< 200 ms` guarded macros (`FAST_JIT`) that deoptimize cleanly back to the VLM when an app UI changes.
+### 1.1 Product scope
 
-### 1.2 Verified Host Baseline & Hard Engineering Constraints
-Measured directly on the target laptop (Dec 25, 2026):
-* **GPU:** NVIDIA GeForce RTX 4050 Laptop (`6,141 MiB` total, `5,550–5,755 MiB` free live, Driver `610.91`, `P8` idle at `1.98 W`, `80–120 W` active TGP).
-* **CPU / iGPU:** AMD Ryzen 7 7840HS (8C/16T, AVX-512) + Radeon 780M iGPU (handles Windows DWM compositing; CPU AVX-512 runs `0.8B` battery mode while keeping RTX 4050 in `0 W` ACPI `D3cold`).
-* **System RAM:** `15.29 GB` DDR5-5600 with **`~2.5 GB` free live** under normal desktop load → **AutoControl's entire host footprint (`WatchdogProc` + `CoreHostProc` + STT + HUD) MUST stay `<= 450 MB` RSS**, and `llama-server` MUST have **0 MB WDDM Sysmem Fallback spill**.
+Build a local Windows 11 assistant with a separate Android 14–16 feasibility track. No cloud service is required. Start with text and a read-only Guide in a consenting test application. Evaluate four workflows against manual baselines.
+
+1. **Guide** highlights a verified control and waits for the person to act. A wrong highlight counts as an error.
+2. **Smart Assist** proposes one reversible effect on a known target. Add push-to-talk (PTT) after interruption tests.
+3. **Scoped Auto** performs explicitly granted file operations with a preview, per-item receipts and recovery. PDF ingestion requires its own parser and scope.
+4. **Personal macros** reuse approved templates with fresh guards at every step. Measure completed tasks including fallback time.
+
+### 1.2 Reported host baseline and unverified targets
+
+The December 25 baseline and [December 26 component probes](./12-slice0-hardware-feasibility-results.md) are separate samples. Use [03](./03-hardware-and-models.md) for profile selection and live resource admission. No historical free-memory value is a launch threshold.
+* **GPU.** RTX 4050 Laptop, 6,141 MiB total, driver 610.91. Earlier readings showed 5,550–5,755 MiB free and P8 at 1.98 W. On December 26 the reported idle range was 5,750–5,854 MiB free. The 4B probe reported 3,873 MiB VRAM and 1,877 MiB free. The CPU probe reported P8 at 1.84 W with no VRAM change. GPU power-off remains unverified.
+* **CPU / iGPU** — AMD Ryzen 7 7840HS (8C/16T, AVX-512) and Radeon 780M. Compare a CPU-only battery profile against idle power with AutoControl disabled.
+* **Memory** — 15.29 GB reported, about 2.5 GB free in the earlier sample and 2.22 GB on December 26. Target ≤450 MB (450,000,000 bytes) simultaneous summed working sets of WatchdogProc and CoreHostProc including HUD and speech. Include any additional non-model helper processes in the same cap. Separately report shared pages, private commit, server host memory, total system pressure and GPU residency. Target zero attributable WDDM fallback. Treat <900 MB as a separate proposed CPU server target. Count the server when deciding if the laptop can run the workload.
 * **Display:** `1920×1080` physical @ **`125%` DPI scaling** (`1536×864` logical; `DWMWA_EXTENDED_FRAME_BOUNDS` verified at `1920×1020` maximized above `60 px` taskbar).
-* **Toolchain Constraint (Zero Local C/Rust Compiler Requirement on Windows):** Neither `cl.exe`, `gcc`, nor `rustc` is on PATH. Every Windows Phase 1 component MUST install and run cleanly using **prebuilt `uv` Python 3.12 (`cpython-3.12.15`) binary wheels** + official prebuilt **`llama.cpp` Windows release zips** unpacked into **isolated backend directories** (`D:\Models\AutoControl\bin\cuda\llama-server.exe` + `cudart` DLLs, and `D:\Models\AutoControl\bin\cpu\llama-server.exe`) + `C:\Program Files\Git\cmd\git.exe`.
-* **Latency & Safety SLAs:**
-  * Hardware kill-switch preemption (`Esc×2` / mouse override / emergency hotkey) to queue flush & modifier `KEYUP`: **`< 15 ms` P99** (`< 20 ms` under heavy load `T1`).
-  * Voice standalone stop barge-in (`120 ms` rolling partial cadence): **`<= 180 ms`**.
-  * Perception pass (MTA UIA + 720p resize; + async 1080p WinRT OCR when needed): **`<= 40 ms` UIA-only / `<= 175 ms` with OCR**.
-  * Step latency (AC `Qwen3.5-4B` System 1): **`<= 900 ms` P50 / `<= 1,800 ms` P95**.
-  * Plaintext screenshots written to SSD under default privacy mode: **`0 bytes`**.
+* **Windows installation.** The probe host had no local C or Rust compiler. Require prebuilt Windows x64 wheels for CPython 3.12.15 and verified prebuilt llama.cpp archives with isolated CPU and CUDA directories. The probe imported 16/16 modules with no source builds but installed conflicting OpenCV packages. Require a clean repeat of section 5.2. Git is development tooling.
+* **Acceptance targets** — use paired runs, sample sizes and uncertainty from chapter 10.
+  * Hardware interruption from qualifying input to blocked dispatch, queue invalidation and owned-input cleanup — P99 <15 ms nominal and <20 ms under stress. Report each channel and the latency from first contact separately. A missed event is a failure.
+  * Optional hands-free stop — P95 ≤180 ms from labeled end of keyword to blocked dispatch. Record from onset too, plus false pauses and missed commands.
+  * Perception from observation request through approved result, including queueing, preparation and any resize — ≤40 ms for UIA alone and ≤175 ms with 1080p OCR. Record misses and timeouts. Both paths exceeded target in the reported browser or dense-text examples.
+  * AC Qwen3.5-4B System 1 step — P50 ≤900 ms and P95 ≤1,800 ms. Use [10](./10-methodology-intuitive-scientific-engineering.md) for start and end events. Warm image prefill alone took 675.2 ms. No complete-step distribution is available.
+  * Default persistence — zero application-written plaintext capture artifacts, including temporary files and crash logs. Assess OS paging, hibernation and dumps separately.
 
 ### 1.3 Explicit Anti-Goals
 * **Silent Kill-Switch Death:** Any design using Python `WH_KEYBOARD_LL` (which Windows silently unhooks on `LowLevelHooksTimeout`) or ignoring laptop Precision Touchpad movement (`hDevice == NULL`).
 * **UI Deadlocks:** Any COM STA/UIA call on the Qt UI thread or un-clamped `20,000 ms` `TransactionTimeout` hanging perception on a frozen tab.
-* **Passive Babysitting UX:** Making the user watch 15 slow mouse clicks over 30 seconds instead of using native/UIA primitives, Guide Mode, or bounded batch execution.
+* **Passive Babysitting UX:** Making the user watch 15 slow mouse clicks over 30 seconds instead of using native UIA primitives, Guide mode or individually verified steps.
 * **Recall-Style Forensic Honeypot:** Writing plaintext screenshots into `%LOCALAPPDATA%` where user-mode infostealers can harvest them.
-* **AV / Anti-Cheat Collateral:** Packaging or hooking in ways that trigger Windows Defender `Trojan:Win32/Wacatac` quarantines or kernel anti-cheat flags.
+* **Platform conflicts.** Do not require security exclusions or bypass OS controls. Suspend on protected surfaces and test deployment with the intended endpoint protections.
 
 ---
 
 ## 2. Top-Level Architectural Approaches Compared
 
-| Dimension | Approach A: Single-Process Python Monolith + `llama-server` | Approach B: 7-Process Microservice Bus (ZeroMQ / gRPC) | **Approach C (Selected): 3-Process Split (`WatchdogProc` + `CoreHostProc` + `llama-server`)** |
-| :--- | :--- | :--- | :--- |
-| **Process Layout** | 1 Python process (Qt + asyncio + UIA + WGC + STT + hooks) + `llama-server` | Separate OS processes for Capture, UIA, OCR, Voice, TCB, HUD, `llama-server` | **1 tiny stdlib `ctypes` Watchdog process + 1 multi-threaded Core/HUD process + `llama-server`** |
-| **Host RAM Cost** | ~280 MB | **600–850 MB** (7 Python runtimes + frame buffers → **violates 450 MB cap**) | **~330–390 MB** (`~18 MB` Watchdog + `~320 MB` Core/HUD) |
-| **1080p Frame Path** | Zero-copy in-process (`0 ms`) | 8.3 MB BGRA IPC copy per frame (+10–25 ms & GC churn) | **Zero-copy in-process (`0 ms`)** inside `CoreHostProc` |
-| **Kill-Switch & Crash Safety** | **Fails:** Shares GIL with OpenCV/Qt/COM; if Qt/COM crashes, stuck modifier keys are never released! | Strong isolation, high complexity | **Bulletproof:** `WatchdogProc` runs `gc.disable()`, stdlib `ctypes` only, `HIGH_PRIORITY_CLASS`, and releases modifiers even if `CoreHostProc` segfaults! |
-| **Compiler Needed?** | None | None | **None** (uses prebuilt `python3.12.exe` for both Python processes + prebuilt `llama-server-*.exe`) |
+| Candidate | Expected advantage | What must be checked |
+|---|---|---|
+| One Python host plus model server | Fewer process boundaries | UI, COM or interpreter failure can disable stop handling |
+| Worker per subsystem | Isolates blocked work | Measure interpreter duplication, transfer cost and ownership complexity |
+| Independent watchdog, CoreHost and model server | Keeps stop detection outside Python UI and model workloads | Verify liveness, cleanup, CPU contention and actual total memory |
 
-**Decision:** Lock in **Approach C (The 3-Process Split)**.
+Start with three processes. Capture still copies data into owned buffers. If a native UIA call cannot be bounded, evaluate a replaceable worker process. Compare cost and fault recovery before changing the baseline. Use the [failure matrix](./06-architecture-blueprint.md). Keep authoritative state outside replaceable workers. Test native crashes separately from provider timeouts. Additional process boundaries require measured memory, response and recovery evidence.
 
 ---
 
-## 3. System Topology, Process/Thread Model & Lock-Free IPC
+## 3. Process ownership and interprocess communication
 
 ```mermaid
 flowchart TB
-    subgraph P1["Process 1: WatchdogProc (python3.12 -S script.py, ~18MB, HIGH_PRIORITY, gc.disable)"]
-        RAW["Hidden HWND_MESSAGE: Keyboard WM_INPUT + AWAIT_HUMAN Mouse Button WM_INPUT + RegisterHotKey (PTT & Halt)"]
-        DRIFT["100Hz GetCursorPos Drift + 15ms PTT KeyUp Watcher + Parent Crash Watcher"]
-        KEYUP["Emergency SendInput: Release All 8 Modifiers (Ctrl/Alt/Shift/Win)"]
+    subgraph P1["WatchdogProc · Python 3.12 isolated script"]
+        RAW["Keyboard and mode-scoped mouse Raw Input, PTT and STOP"]
+        DRIFT["Cursor observations, event-loop heartbeat and parent exit"]
+        KEYUP["Release confirmed agent-owned input once"]
     end
 
-    subgraph IPC1["OS Kernel Primitives (<1ms, Zero Locks, Cache-Line Split SWMR)"]
+    subgraph IPC1["Session-scoped IPC with acknowledged events"]
         SHM["128-Byte Named Shared Memory: Line 0 CoreWriter | Line 1 WatchdogWriter"]
         EVT["Win32 Manual-Reset HaltEvent + Auto-Reset PttEvent"]
     end
 
-    subgraph P2["Process 2: CoreHostProc (python3.12, <=350MB, PER_MONITOR_AWARE_V2)"]
-        T0["T0 Main Qt6 STA Thread: OverlayCanvasWindow (Click-Through) + ControlPillWindow (3-Factor Approve)"]
+    subgraph P2["CoreHostProc · per-monitor DPI v2"]
+        T0["Qt main thread · passive overlay and interactive controls"]
         T1["T1 Asyncio Orchestrator Thread: Statechart + Escrow + PolicyShield + Executor + FlightRecorder"]
         T2["T2 COM MTA Thread: IUIAutomation2 (250/400ms Timeouts) + Thread-Local (obs_id, Element*) Cache"]
-        T3["T3 Vision Thread: Warm Per-HWND WGC (33ms interval) + 160x90 Diff + 720p JPEG + 1080p WinRT OCR"]
-        T4["T4 Audio PTT Thread: Non-BT Mic Filter + Silero VAD + Moonshine-Tiny 120ms Rolling Partials"]
+        T3["T3 Vision Thread: Scoped WGC on demand or warm trial, optional JPEG and OCR"]
+        T4["T4 Audio · PTT command and optional keyword listener"]
     end
 
-    subgraph P3["Process 3: bin\\cuda\\llama-server.exe | bin\\cpu\\llama-server.exe (Job Object, 127.0.0.1:8081)"]
-        LLM["AC: Qwen3.5-4B/2B CUDA (+cudart DLLs, BF16 mmproj, GBNF) | Battery: Qwen3.5-0.8B CPU (0W D3cold)"]
+    subgraph P3["Process 3 · one isolated llama-server backend in an owned Job Object"]
+        LLM["AC 4B CUDA with projector or unverified 2B alternative · battery 0.8B CPU text"]
     end
 
     RAW --> SHM
     DRIFT --> SHM
     RAW -->|"Escx2 / Halt Hotkey / PTT"| EVT
-    DRIFT -->|"Drift > 60px / Parent Died"| KEYUP
-    DRIFT -->|"Drift > 60px"| EVT
-    EVT -->|"RegisterWaitForSingleObject (<1ms)"| T1
+    DRIFT -->|"Override or loss of peer"| EVT
+    EVT -->|"Halt with confirmed ownership"| KEYUP
     T1 <--> SHM
     T3 -->|"FrameSnapshot (D3D11 unmapped)"| T1
     T2 <-->|"Bounded Queue (250ms CB)"| T1
@@ -95,22 +95,25 @@ flowchart TB
     T1 <-->|"HTTP/1.1 JSON + Dynamic GBNF"| LLM
 ```
 
-### 3.1 Lock-Free Cache-Line-Split Shared Memory (`WatchdogShm` — Exact 128-Byte SWMR Struct)
-On 64-bit Windows, `kernel32.dll` does **not** export `InterlockedIncrement64` (it is a C compiler intrinsic), and a multi-writer Python `ctypes` `+= 1` suffers lost-update races. We eliminate **all** multi-writer fields, mutexes, torn `(x, y)` reads, and CPU cache-line ping-pong by splitting `WatchdogShm` (`CreateFileMappingW`, `128 bytes`) into **two 64-byte single-writer cache lines** with natural 8-byte alignment:
+### 3.1 WatchdogShm layout and publication
+
+The offline layout check confirmed the original 19 offsets and 128 bytes on x64. Retain those offsets and reuse padding as shown below. Version this revision in a session handshake. Require matching layout version, size, session ID and verified peer handles before arming. Restrict access to this session. A single writer alone cannot publish a coherent multi-field snapshot.
+
+Use a documented cross-process synchronization primitive per region with bounded waits and acquire/release semantics. Copy the entire region while protected. A timeout, abandoned lock, stale heartbeat or invalid session closes admission. The emergency stop signal must remain independent of these locks. Treat events as wakeups, counters as progress and a separate bounded acknowledged channel as the source of approval requests, input ownership and click records. Never infer a missing event from the latest coordinates.
 
 #### Cache Line 0 (`Offsets 0..63` — Written **ONLY** by `CoreHostProc` `T1`, Read by `WatchdogProc`)
 | Offset | Field | C Type | Semantics |
 | :-: | :--- | :---: | :--- |
-| `0` | `magic` | `uint32` | Fixed `0x41435348` (`"ACSH"`). |
-| `4` | `armed_state` | `uint32` | `0=DISARMED` (`IDLE`, `LISTENING`), `1=ARMED_ACTIVE` (active non-Guide execution; write `core_heartbeat_qpc` & `expected_cursor_xy` *before* setting `1`!), `2=AWAIT_HUMAN` (enables mouse-button `WM_INPUT` & `Ctrl+Alt+Y`; disables 60 px cursor drift), `3=SUSPENDED_GAME`, `4=GUIDE_ACTIVE` (disarms kill-drift; edge-detects physical `VK_LBUTTON` clicks to advance Guide steps & log conformal calibration). |
+| `0` | `magic` | `uint32` | `0x41435348`, bytes `HSCA` in little-endian memory. |
+| `4` | `armed_state` | `uint32` | 0 disarmed, 1 executing, 2 awaiting a person, 3 suspended, 4 Guide. Only 1 admits an authorized OS effect. |
 | `8` | `core_epoch` | `uint64` | Single-writer monotonic counter incremented (`+= 1`) by `T1` on new task, PTT barge-in, or voice stop. |
-| `16` | `inject_active_until_qpc` | `int64` | Written **BEFORE** `expected_cursor_xy` (`now_qpc + 40 ms` window around `SendInput`). |
-| `24` | `expected_cursor_xy` | `uint64` | Packed `((y & 0xFFFFFFFF) << 32) | (x & 0xFFFFFFFF)` — single 64-bit atomic store on x86-64 (zero torn `(x, y)` reads!). |
-| `32` | `esc_allow_until_qpc` | `int64` | `now_qpc + 50 ms` suppression window when `CoreHostProc` intentionally sends synthetic `VK_ESCAPE`. |
-| `40` | `core_heartbeat_qpc` | `int64` | Updated every `100 ms` by `T1`; stale `> 1,500 ms` while `armed_state == 1` triggers modifier release & halt. |
-| `48` | `active_modifiers_mask` | `uint32` | Bitmask of modifiers currently held by Executor (`Ctrl=1, Alt=2, Shift=4, Win=8`). |
+| `16` | `inject_active_until_qpc` | `int64` | Expected movement deadline for diagnostics. Never suppress STOP or unknown physical input. |
+| `24` | `expected_cursor_xy` | `uint64` | Low 32 bits x, high 32 bits y. Decode both as signed coordinates. |
+| `32` | `esc_allow_until_qpc` | `int64` | Reserved, zero. No timed exception for escape. |
+| `40` | `core_heartbeat_qpc` | `int64` | Advance on orchestrator progress, initially every 100 ms. Test a 300 ms lease under load, independently of the hardware stop target. |
+| `48` | `active_modifiers_mask` | `uint32` | Diagnostic summary only. Per-side key and button ownership lives in the input journal. |
 | `52` | `_pad0_a` | `uint32` | `0` (explicit 8-byte alignment padding). |
-| `56` | `_pad0_b` | `uint64` | `0` (completes 64-byte Cache Line 0). |
+| `56` | `halt_ack_epoch` | `uint64` | Latest watchdog stop handled by T1. |
 
 #### Cache Line 1 (`Offsets 64..127` — Written **ONLY** by `WatchdogProc`, Read by `CoreHostProc`)
 | Offset | Field | C Type | Semantics |
@@ -121,11 +124,11 @@ On 64-bit Windows, `kernel32.dll` does **not** export `InterlockedIncrement64` (
 | `80` | `ptt_press_seq` | `uint64` | Incremented on every `WM_HOTKEY` (`ID_PTT`) press; triggers `PttEvent`. |
 | `88` | `last_hw_left_down_qpc` | `int64` | `QPC` timestamp stamped when `WM_INPUT` observes `RI_MOUSE_LEFT_BUTTON_DOWN` during `armed_state == 2`. |
 | `96` | `hw_approve_seq` | `uint64` | Incremented on dynamically registered `Ctrl+Alt+Y` approve hotkey while `armed_state == 2` (backed by physical `WM_INPUT` `VK_Y` make code). |
-| `104` | `last_guide_click_xy` | `uint64` | Packed `(x: int32, y: int32)` of physical left-click captured on `VK_LBUTTON` rising edge while `armed_state == 4` (`GUIDE_ACTIVE`). |
-| `112` | `guide_click_seq` | `uint64` | Incremented on every physical left-click in `GUIDE_ACTIVE` (advances multi-step Guide overlays & logs Split Conformal ground truth). |
-| `120` | `_pad1` | `uint64` | `8 bytes` zero padding (completes 64-byte Cache Line 1; total struct = exact `128 bytes`). |
+| `104` | `last_guide_click_xy` | `uint64` | Last sampled Guide point, for diagnostics. |
+| `112` | `guide_click_seq` | `uint64` | Increment on each Guide button event. A gap invalidates the label. |
+| `120` | `watchdog_heartbeat_qpc` | `int64` | Advances only on progress of the input pump. Same lease as the core. |
 
-* **Canonical Epoch Invariant:** Effective epoch is the tuple `EpochPair = (shm.watchdog_epoch, shm.core_epoch)`. Every queued action, HTTP inference task, System 2 check, and `AWAIT_HUMAN` modal captures `epoch_pair` at creation and is **atomically rejected** if `(shm.watchdog_epoch, shm.core_epoch) != action.epoch_pair`.
+**Validity key.** Tag every request, observation, approval and callback with session, task, `EpochPair = (watchdog_epoch, core_epoch)`, `turn_gen` and, where relevant, `obs_id`. T1 advances the core epoch on task replacement, cancellation or revocation and advances the generation before each new observation or invalidation. Never reuse counters after restart. Drop mismatches before publication and again on the dispatch thread. Late receipts can resolve old operations but cannot authorize new work. Add worker identity and generation to requests and replies at every replaceable boundary. Never accept a late reply as a fresh decision. Independent recovery evidence must name the original operation.
 
 ---
 
@@ -136,6 +139,8 @@ On 64-bit Windows, `kernel32.dll` does **not** export `InterlockedIncrement64` (
 ```python
 from dataclasses import dataclass
 from enum import IntEnum, StrEnum
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Protocol
 
 PROVENANCE_MAGIC: int = 0x0A070C72  # Valid 32-bit hex fitting Win32 ULONG & ULONG_PTR
@@ -144,15 +149,15 @@ MAX_OCR_NODES: int = 100
 
 class ExecutionMode(StrEnum):
     GUIDE = "GUIDE"               # Visual highlights only (0 OS inputs)
-    SMART_ASSIST = "SMART_ASSIST" # Default: auto safe in-scope, confirm irreversible
+    SMART_ASSIST = "SMART_ASSIST" # Explicitly enabled after controlled tests
     SCOPED_AUTO = "SCOPED_AUTO"   # Auto inside pinned apps/paths, confirm external/comms
 
 class EffectLevel(IntEnum):
-    PURE_READ = 0                 # mark, say, wait, zoom, ask, done, fs list, recall
-    LOCAL_EPHEMERAL = 1           # hover, scroll, swipe
-    IN_APP_REVERSIBLE = 2         # set/type in non-password field, benign click, in-scope open (alias/http(s))
-    FS_REVERSIBLE = 3             # fs move/copy/rename/trash/write inside allowed_write_paths
-    EXTERNAL_IRREVERSIBLE = 4     # committing click/key, out-of-scope open, terminal, outbound send/pay/delete
+    PURE_READ = 0                 # Display, ask, wait. Reads still need scope.
+    LOCAL_EPHEMERAL = 1           # Proven transient behavior only
+    IN_APP_REVERSIBLE = 2         # Verified target, reversible effect
+    FS_REVERSIBLE = 3             # Scoped with tested recovery
+    EXTERNAL_IRREVERSIBLE = 4     # Known commit. Unknown effects require handoff.
 
 class RuntimeState(StrEnum):
     IDLE = "IDLE"
@@ -167,6 +172,8 @@ class RuntimeState(StrEnum):
     SETTLE_VERIFY = "SETTLE_VERIFY"
     SYS2_RECOVER = "SYS2_RECOVER"
     HALTED = "HALTED"
+    SUSPENDED_GAME = "SUSPENDED_GAME"
+    RECONCILING = "RECONCILING"
 
 @dataclass(frozen=True, slots=True)
 class RectPhys:
@@ -191,8 +198,8 @@ class AffordanceNode:
     automation_id: str            # UIA AutomationId or Android viewIdResourceName
     help_text: str                # UIA HelpText (30013) or Android tooltipText
     rect_phys: RectPhys           # Physical virtual-desktop pixels
-    is_enabled: bool = True
-    is_password: bool = False
+    is_enabled: bool | None = None
+    is_password: bool | None = None
     is_scrollable: bool = False
     supports_invoke: bool = False
     supports_set_value: bool = False
@@ -203,41 +210,59 @@ class DeicticAnchor:
     cursor_norm_in_window: tuple[int, int] | None  # [0..1000] inside capture_rect_phys
     hovered_node_ref: str | None
     hovered_node_name: str | None
-    selected_text: str | None     # Read via UIA TextPattern when exposed (gracefully None when browser DOM UIA is off; never clipboard)
+    selected_text: str | None     # Only after source and content clearance
     fg_hwnd: int
     fg_exe: str
     fg_title: str
-    fg_url: str | None = None     # Populated strictly from browser chrome Omnibox ValuePattern (never <title>!)
+    fg_url: str | None = None     # Validated complete URL only. No inferred scheme.
 
-@dataclass(slots=True)
+@dataclass(frozen=True, slots=True)
 class ObservationBundle:
     obs_id: str
+    session_id: str
+    task_id: str
+    source_id: str                # Process lifetime, window, document and display
+    protection: str               # PERMITTED, RESTRICTED or UNKNOWN
     epoch_pair: tuple[int, int]
     turn_gen: int
     captured_qpc: int
-    capture_rect_phys: RectPhys   # Exact DWMWA_EXTENDED_FRAME_BOUNDS or monitor rect
+    capture_rect_phys: RectPhys   # Verified visible content and origin
     fg_hwnd: int
     fg_pid: int
     fg_exe: str
     fg_title: str
-    fg_url: str | None            # Normalized https?:// URL from browser chrome Omnibox (outside Document 50030)
-    is_elevated: bool
-    focused_is_password: bool     # True if UIA GetFocusedElementBuildCache IsPassword == True
-    has_auth_or_password_screen: bool # True if UIA IsPassword OR fg_url auth/login/2FA route OR WinRT OCR credential/OTP prompt (T6)
-    is_secure_or_fullscreen_game: bool
+    fg_url: str | None            # None for scheme-less address text or uncertain identity
+    is_elevated: bool | None
+    focused_is_password: bool | None
+    has_auth_or_password_screen: bool | None
+    is_secure_or_fullscreen_game: bool | None
     uia_timed_out: bool
     nodes: tuple[AffordanceNode, ...]
-    node_map: dict[str, AffordanceNode]
-    jpeg_720p_buf: bytearray | None     # Mutable buffer (zeroable on archive/exit)
-    crop_source_bgr: bytearray | None   # Detached copy for ZoomClick; wiped immediately after step!
-    thumb_160x90_hash: int
+    frame_lease_id: str | None          # Valid only while a reader holds the slot
+    thumb_160x90_hash: int | None
 
-class DeviceOperator(Protocol):
-    async def observe(self, *, need_image: bool = True, force_ocr: bool = False) -> ObservationBundle: ...
-    async def capture_deictic_anchor(self) -> DeicticAnchor: ...
-    async def execute(self, action: "ActionAST", obs: ObservationBundle) -> "ExecResult": ...
+    @property
+    def node_map(self) -> Mapping[str, AffordanceNode]:
+        return MappingProxyType({node.ref: node for node in self.nodes})
+
+class DeviceOperator(Protocol):  # Guide sees only this read interface
+    async def observe(self, *, grant_id: str, need_image: bool = False, force_ocr: bool = False) -> ObservationBundle: ...
+    async def capture_deictic_anchor(self, *, grant_id: str) -> DeicticAnchor: ...
     def render_hud(self, view_model: "HudViewModel") -> None: ...
 ```
+
+These types illustrate the boundary. Reject duplicate references before publishing an immutable node snapshot. Keep raw frames and encoded images with the capture owner. Resolve a lease only for an authorized reader and serialize only permitted fields. The actuator is a separate interface unavailable to Guide. Its sole entry accepts a validated, single-use dispatch permit.
+
+| Versioned record | Required contents |
+|---|---|
+| TaskCapabilities | Explicit grant ID, session, user-selected sources, allowed data classes and sinks, verbs, budget, expiration and revocation |
+| ActionAST | One verb, typed canonical arguments, target identity, observation key, expected effect and verification predicate |
+| Approval | Request ID, validity key, exact action and payload digest, origin and destination, expiration, evidence sequence and consumed bit |
+| ExecResult | Operation ID, dispatch status, accepted input count, observed postcondition, outcome and unresolved ownership |
+| StepTrace | Redacted timings, generation, profile and policy versions, classification, reason code and receipt ID |
+| AepMacro | Schema version, user approval for storage, scoped parameter types, guards, postconditions and committed cursor |
+
+Use one transition priority for every state, including model recovery, awaiting input and macro playback. **Halt or peer failure** wins over **protected context or suspension**, then **revocation, resource pressure or PTT**, then **ordinary completions**. Halt and suspension forbid restart by callback. If several causes coexist, clear each explicitly. Resolve uncertain operations before admitting another effect. See [06](./06-architecture-blueprint.md) for the transition diagram.
 
 ---
 
@@ -245,372 +270,291 @@ class DeviceOperator(Protocol):
 
 * **Launch Contract (`-S` Direct Script Path — Zero `site.py` Dependency):**
   Spawned by `CoreHostProc` via:
-  `subprocess.Popen([sys.executable, "-S", str(Path(__file__).with_name("win32_watchdog.py")), shm_name, halt_evt_name, ptt_evt_name, str(os.getpid())])`
-  *(Passing the direct `.py` path instead of `-m` avoids `ModuleNotFoundError` when `-S` disables `.venv` `.pth` loading; `win32_watchdog.py` imports **only** Python built-in/stdlib `sys`, `ctypes`, `math`).*
-  Calls `SetProcessDpiAwarenessContext(-4)`, `SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS)`, and `gc.disable()`.
-* **Win32 Input & Hotkey Registration on Hidden `HWND_MESSAGE` Window:**
-  1. **Keyboard `WM_INPUT`:** Registers `RAWINPUTDEVICE(UsagePage=0x01, Usage=0x06, dwFlags=RIDEV_INPUTSINK, hwndTarget=hwnd)` permanently.
-     * *Kernel Reality Note:* On Windows 10/11, `SendInput` injects downstream of Raw Input (emitting no `WM_INPUT`, and `RAWKEYBOARD.ExtraInformation` comes from `kbdclass.sys` as `0`, NOT `SendInput.dwExtraInfo`). To protect against virtual drivers echoing synthetic `VK_ESCAPE`, `WatchdogProc` ignores `VK_ESCAPE` when `QPC <= shm.esc_allow_until_qpc` (`50 ms` window). Two physical `VK_ESCAPE` key-downs (`Flags & RI_KEY_BREAK == 0`) within `500 ms` fire `trigger_halt(ESC_DOUBLE)`.
-  2. **Dynamic `AWAIT_HUMAN` Mouse-Button `WM_INPUT` & `Ctrl+Alt+Y` Approve Chord (Zero 1,000 Hz Idle Overhead):**
-     * Mouse `RAWINPUTDEVICE(UsagePage=0x01, Usage=0x02)` and `Ctrl+Alt+Y` (`ID_APPROVE`) are **NOT** registered during normal operation (avoiding 1,000 Hz mouse wakeups and never hijacking `Ctrl+Alt+Y` in user apps).
-     * When `WatchdogProc` observes `shm.armed_state` transition into `2` (`AWAIT_HUMAN`), it registers Mouse `RIDEV_INPUTSINK` (`hwndTarget=hwnd`) + `RegisterHotKey(hwnd, ID_APPROVE, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, ord('Y'))`:
-       * Records `shm.last_hw_left_down_qpc = now_qpc` whenever `(mouse.usButtonFlags & RI_MOUSE_LEFT_BUTTON_DOWN) != 0`.
-       * **Bidirectional `±50 ms` `WM_HOTKEY` ↔ `WM_INPUT(VK_Y)` Correlation:** Because Win32 prioritizes `QS_HOTKEY` (`WM_HOTKEY`) ahead of posted `WM_INPUT` messages in `GetMessageW`, `WM_HOTKEY(ID_APPROVE)` typically dequeues *before* `WM_INPUT(VK_Y)` for the same physical press! `WatchdogProc` records `pending_approve_hotkey_qpc = now_qpc` on `WM_HOTKEY(ID_APPROVE)` and `last_hw_vk_y_down_qpc = now_qpc` on `WM_INPUT(VK_Y, RI_KEY_BREAK == 0)`: whichever arrives second with `abs(pending_approve_hotkey_qpc - last_hw_vk_y_down_qpc) <= 50 ms` AND `now_qpc > shm.inject_active_until_qpc + 50 ms` increments `shm.hw_approve_seq` and resets `pending_approve_hotkey_qpc = 0`!
-     * When `armed_state` leaves `2`, unregisters both cleanly (**MUST pass `dwFlags=RIDEV_REMOVE` with `hwndTarget=NULL` (`0`)** to `RegisterRawInputDevices`—passing a non-NULL `hwndTarget` with `RIDEV_REMOVE` fails with `ERROR_INVALID_PARAMETER`!—plus `UnregisterHotKey`).
-     * While `shm.armed_state == 4` (`GUIDE_ACTIVE`), edge-detects physical left-clicks via `(GetAsyncKeyState(VK_LBUTTON) & 0x8000)` on its `10 ms` tick, writing `shm.last_guide_click_xy = pack(GetCursorPos())` and `shm.guide_click_seq += 1` so multi-step Guide overlays advance automatically and Slice 2 Split Conformal calibration records exact human clicks!
-  3. **Global Hotkeys (`RegisterHotKey` — Swallows Chords Cleanly):**
-     * **Emergency Halt:** `Ctrl+Alt+Backspace` (`MOD_CONTROL | MOD_ALT | MOD_NOREPEAT`).
-     * **Push-to-Talk (`ID_PTT`):** `Ctrl+Shift+Space` (`MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_SPACE`). Because Win32 `WM_HOTKEY` **only fires on key-DOWN and never on key-UP**, on `WM_HOTKEY(ID_PTT)` `WatchdogProc` sets `shm.ptt_held = 1`, increments `shm.ptt_press_seq`, signals `SetEvent(ptt_event)`, and polls `(GetAsyncKeyState(VK_SPACE) & 0x8000) != 0` on its `10 ms` timer tick—clearing `shm.ptt_held = 0` and signaling `SetEvent(ptt_event)` the instant `Space` is released!
-* **`armed_state`, `halt_latched` Anti-Storm Guard & Precision-Touchpad-Safe Mouse Override (`10 ms` Timer Tick):**
-  * **Exact `armed_state` Store Ordering:**
-    * Before entering `armed_state = 1`, `T1` **first** writes fresh `shm.core_heartbeat_qpc = now_qpc` and `shm.expected_cursor_xy = pack(GetCursorPos())`, **then** sets `shm.armed_state = 1` (`ARMED_ACTIVE` covers `OBSERVING`, `FAST_JIT`, `SYS1_INFER`, `POLICY_CHECK`, `EXECUTING`, `SETTLE_VERIFY`, `SYS2_RECOVER` in non-Guide modes).
-    * Immediately upon entering `IDLE`, `LISTENING`, `AWAIT_HUMAN` (`2`), `SUSPENDED_GAME` (`3`), `GUIDE_ACTIVE` (`4`), or `HALTED`, `T1` transitions out of `1`.
-    * Before any `SendInput` cursor move, `T1` writes `shm.inject_active_until_qpc = now_qpc + 40ms` **first**, then `shm.expected_cursor_xy = pack(target_x, target_y)`.
-  * **`halt_latched` Single-Shot Halt (Prevents `100 Hz` `KEYUP` Storm on `T1` Hang):**
-    * `WatchdogProc` maintains `halt_latched: bool` (alongside `latched_core_epoch` and `latched_heartbeat_qpc`). When `halt_latched == False` and `shm.armed_state == 1`:
-      * Checks `QPC - shm.core_heartbeat_qpc > 1.5s` (`HEARTBEAT_LOST`) and (when `QPC > shm.inject_active_until_qpc`) `GetCursorPos` Euclidean drift `> 60 px` (`MOUSE_OVERRIDE`).
-    * **`trigger_halt(reason)` Sequence:** Writes `shm.halt_reason = reason` **before** `shm.watchdog_epoch += 1`, sends `release_all_modifiers()` **once** (setting `KEYEVENTF_EXTENDEDKEY` + `MapVirtualKeyW` scan codes properly on `VK_RCONTROL`, `VK_RMENU`, `VK_LWIN`, `VK_RWIN`), calls `SetEvent(halt_event_handle)`, and sets `halt_latched = True`! `halt_latched` clears **only** after `WatchdogProc` sees `shm.armed_state != 1` or `(shm.core_epoch > latched_core_epoch and shm.core_heartbeat_qpc > latched_heartbeat_qpc)`.
-* **`WT_EXECUTEONLYONCE` Asyncio Preemption & Race-Free `ResetEvent` (`watchdog/shm.py`):**
-  * Because `HaltEvent` is **Manual-Reset**, registering `RegisterWaitForSingleObject` without `WT_EXECUTEONLYONCE (0x08)` would spin-flood `T1` continuously while signaled! `watchdog/shm.py` exposes `HaltWaitHandle`, registering with **`WT_EXECUTEONLYONCE`** to invoke `loop.call_soon_threadsafe(orchestrator.on_hardware_halt)` once per halt (`< 2 ms` task cancel + `httpx` socket close).
-  * On `HALTED --> IDLE`, `HaltWaitHandle.reset_and_rearm(shm)` executes in exact order: (1) `UnregisterWaitEx(wait_handle, INVALID_HANDLE_VALUE)`, (2) `w_ep = shm.watchdog_epoch`, (3) `ResetEvent(halt_event_handle)`, (4) `if shm.watchdog_epoch != w_ep: SetEvent(halt_event_handle)`, (5) re-register `RegisterWaitForSingleObject(..., WT_EXECUTEONLYONCE)`.
+  `subprocess.Popen([sys.executable, "-S", str(watchdog_script), shm_name, halt_evt_name, ptt_evt_name, str(os.getpid())])` where `watchdog_script` is the verified absolute path in `autocontrol/watchdog/`.
+  Keep the script stdlib-only and test imports under `-S`. Validate parent identity and session before registering the hidden message window. Check all return codes, including [RegisterHotKey](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey). No ready acknowledgement means no actuation. Declare native argument and return types before use. In particular distinguish HANDLE results, the [MapViewOfFile pointer](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-mapviewoffile) and the BOOL returned by [GetProcessMemoryInfo](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getprocessmemoryinfo).
+
+* Register keyboard Raw Input and the emergency chord `Ctrl+Alt+Backspace`. Evaluate double Escape as a second path. Reserve `Ctrl+Shift+Space` for PTT and register `Ctrl+Alt+Y` only for an outstanding approval. Observe release of **any** chord member, loss of focus and lost-device events. Hotkey notifications alone carry no authorization.
+* Register mouse button events in states 2 and 4. Use [RIDEV_REMOVE with a null target](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerrawinputdevices) on exit. Check x64 sizes (24-byte header, 24-byte mouse, flags at offset 4). Test real precision touchpads including [zero device handles](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-rawinputheader). During active execution monitor manual override too. A 10 ms cursor sample and 60 px drift are supplemental signals. Never suppress a real stop during an expected move.
+* Publish readiness and expected cursor before arming. Each peer monitors the other's event-loop progress and process handle. On loss of either, stop new work independently, signal the latched manual-reset `HaltEvent`, invalidate permits and request owned-input cleanup. Measure timer jitter, queue stalls and peer death separately. Do not promise guaranteed cleanup after simultaneous failure.
+* Serialize watchdog stop and reset processing on the input pump. Latch the local stop immediately. Increment `watchdog_epoch` for each distinct stop, publish the reason and signal again after publication. T1 handles the epoch, cancels queued work, records in-flight effects and publishes `halt_ack_epoch`. A one-shot wait (`WT_EXECUTEONLYONCE`) must be reinstalled. Only the watchdog may reset after explicit resume, matching acknowledgement, healthy peers and no unresolved input. Re-read the epoch after rearming. On change or signal, remain halted. Exercise a second stop at every reset boundary. The reported 75 µs was one rearmed event-to-callback interval. Keep this diagnostic separate from end-to-end physical T1 measurements.
+* Count PTT transitions independently of the event. Reject a stale press/release pair. No automatic restart after STOP, stale heartbeat, power suspension or lost permission.
 
 ---
 
 ### Subsystem 3 — Hybrid Perception Pipeline (`T2` MTA UIA + `T3` Warm WGC & WinRT OCR)
 
-#### 3.1 Exact 4-Space Coordinate & DPI Invariant
-1. **Line-1 DPI Init:** `SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))` (`PER_MONITOR_AWARE_V2`) runs at line 1 of `autocontrol/__main__.py` before any other import (verified live: reports native `1920×1080` virtual desktop and `1920×1020` maximized `DWMWA_EXTENDED_FRAME_BOUNDS` on this 125%-scaled laptop).
-2. **Shadow-Free Window Bounds:** Always query `DwmGetWindowAttribute(hwnd, 9, ...)` (`DWMWA_EXTENDED_FRAME_BOUNDS = 9`), never `GetWindowRect` (which adds ~7–9 px invisible DWM resize borders excluded by WGC).
+#### 3.1 Coordinate transforms and error budgets
+1. Establish per-monitor DPI awareness v2 before GUI initialization or imports that could establish a different mode. Verify both processes. The reported laptop sample had 1920 × 1080 physical pixels and a 1920 × 1020 maximized content area.
+2. Use DWM extended bounds as a cross-check. Derive the actual content rectangle from the captured frame and verified origin. Reject nonpositive extents, mismatched or stale geometry, padded points and normalized values outside 0–1000. Undo resize, letterbox and OCR scaling first. Use nearest-even rounding consistently across platforms.
 3. **VLM `[0..1000]` → Physical Virtual-Desktop `(X_phys, Y_phys)`:**
-   $$X_{\text{phys}} = \text{cap\_left} + \text{round}\!\left(\frac{x_{\text{norm}}}{1000.0} \cdot \max(1, \text{cap\_w} - 1)\right), \quad Y_{\text{phys}} = \text{cap\_top} + \text{round}\!\left(\frac{y_{\text{norm}}}{1000.0} \cdot \max(1, \text{cap\_h} - 1)\right)$$
+   $$X_{\text{phys}} = \text{cap\_left} + \text{round}\!\left(\frac{x_{\text{norm}}}{1000.0} \cdot \max(0, \text{cap\_w} - 1)\right), \quad Y_{\text{phys}} = \text{cap\_top} + \text{round}\!\left(\frac{y_{\text{norm}}}{1000.0} \cdot \max(0, \text{cap\_h} - 1)\right)$$
 4. **Physical Virtual-Desktop → Win32 `SendInput` `[0..65535]` (`MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK`):**
    Using explicit integer floor division (`//`):
    $$X_{\text{win32}} = \left\lfloor\frac{(X_{\text{phys}} - v_x) \cdot 65536 + 32768}{v_w}\right\rfloor, \quad Y_{\text{win32}} = \left\lfloor\frac{(Y_{\text{phys}} - v_y) \cdot 65536 + 32768}{v_h}\right\rfloor$$
 5. **Space 4 — Physical Virtual-Desktop ↔ Qt6 (`PySide6`) Per-Monitor DPI v2 Logical DIPs:**
    Position `OverlayCanvasWindow` on the active target monitor (`hmon = MonitorFromWindow(fg_hwnd, MONITOR_DEFAULTTONEAREST)`), read physical `MONITORINFO.rcMonitor` `(mon_left, mon_top)`, and match to Qt `QScreen` $S$ (`dpr = S.devicePixelRatio()`, e.g. `1.25` on this laptop):
    $$X_{\text{qt\_global}} = S.\text{geometry}().x() + \frac{X_{\text{phys}} - \text{mon\_left}}{\text{dpr}}, \quad Y_{\text{qt\_global}} = S.\text{geometry}().y() + \frac{Y_{\text{phys}} - \text{mon\_top}}{\text{dpr}}$$
-   *(Window-local `QPainter` coordinates on `OverlayCanvasWindow` anchored at `S.geometry().topLeft()` simplify to `((X_phys - mon_left) / dpr, (Y_phys - mon_top) / dpr)` — eliminating `+25%/+50%` overlay drift across mixed-DPI monitors!)*
+   Select the screen containing the target point. Split overlays across monitor boundaries. Validate origin and DPI again after any display change. See [Qt high DPI](https://doc.qt.io/qt-6/highdpi.html).
 6. **`ZoomClick` Local Buffer Slice & Small-Window-Safe Projection:**
    Given rough `(X_phys, Y_phys)` inside `capture_rect_phys` (`cap_left, cap_top, cap_w, cap_h`) and live `bgra` `(buf_h, buf_w)`:
    * `eff_w = min(cap_w, buf_w)`, `eff_h = min(cap_h, buf_h)`; `crop_w = min(384, eff_w)`, `crop_h = min(384, eff_h)`.
    * Clamp global top-left `crop_l = min(max(X_phys - crop_w // 2, cap_left), cap_left + eff_w - crop_w)` (analogously `crop_t`).
    * **Convert to WGC buffer-local indices before slicing:** `local_l = crop_l - cap_left`, `local_t = crop_t - cap_top`; slice `crop = bgra[local_t : local_t + crop_h, local_l : local_l + crop_w]`.
    * Project refined `(x_local, y_local) ∈ [0..1000]^2` back to physical virtual-desktop space:
-     $$X_{\text{phys}}' = \text{crop\_l} + \text{round}\!\left(\frac{x_{\text{local}}}{1000.0} \cdot \max(1, \text{crop\_w} - 1)\right), \quad Y_{\text{phys}}' = \text{crop\_t} + \text{round}\!\left(\frac{y_{\text{local}}}{1000.0} \cdot \max(1, \text{crop\_h} - 1)\right)$$
+     $$X_{\text{phys}}' = \text{crop\_l} + \text{round}\!\left(\frac{x_{\text{local}}}{1000.0} \cdot \max(0, \text{crop\_w} - 1)\right), \quad Y_{\text{phys}}' = \text{crop\_t} + \text{round}\!\left(\frac{y_{\text{local}}}{1000.0} \cdot \max(0, \text{crop\_h} - 1)\right)$$
+
+The normalized grid has 1,001 positions per axis. In offline nearest-grid round trips, 919 of 1,920 x positions lost precision. The separate absolute-input formula passed the tested ideal floor inverses. Verify actual pointer placement and target containment on mixed-DPI and negative-origin desktops. Reject a proposed hit if the error margin touches another control.
 
 #### 3.2 `T2` — Isolated COM MTA UIA Worker (`autocontrol/perception/win32_uia.py`)
-* Calls `ole32.CoInitializeEx(None, 0x0)` (`COINIT_MULTITHREADED`), instantiates `CLSID_CUIAutomation8` (fallback `CLSID_CUIAutomation`) implementing `IUIAutomation2`, and clamps `ConnectionTimeout = 250` ms, `TransactionTimeout = 400` ms.
-* **Self-Exclusion Rule:** Hard-filters out any window/element where `ProcessId == os.getpid()` so `ControlPillWindow` and `OverlayCanvasWindow` are **never** indexed into `#1..#80`.
-* **`IUIAutomationCacheRequest` Properties, Focused-Password Guard (`T6`), Top-Level `WS_POPUP` Scan & Unspoofable Omnibox `fg_url`:**
-  * Properties: `Name (30005)`, `AutomationId (30011)`, `HelpText (30013)`, `ControlType (30003)`, `BoundingRectangle (30001)`, `ProcessId (30002)`, `HasKeyboardFocus (30008)`, `IsEnabled (30010)`, `IsOffscreen (30022)`, `IsPassword (30019)`, `IsInvokePatternAvailable (30031)`, `IsValuePatternAvailable (30043)`, `IsScrollPatternAvailable (30037)`.
-  * **Dual-Channel Native + Web Auth/Password Guard (`T6` Without Forcing `+300–800 MB` Browser DOM UIA):**
-    1. On every observation, `T2` calls `uia2.GetFocusedElementBuildCache(cache_req)` to check native `IsPassword == True` (`focused_is_password`), and scans visible UIA nodes for `CachedIsPassword == True`.
-    2. Because Chromium/Brave/Electron keep webpage DOM UIA off by default (saving `300–800 MB` RAM), HTML `<input type="password">` is invisible to UIA. Therefore `operator_win32.py` sets `obs.has_auth_or_password_screen = True` whenever **(a)** native UIA sees `IsPassword == True`, **(b)** normalized `fg_url` matches auth/login/SSO/2FA hosts or paths (`accounts.*`, `login.*`, `sso.*`, `/login`, `/signin`, `/auth`, `/oauth`, `/2fa`, `/mfa`, `/otp`, `/password`, `/passkey`), **OR (c)** 1080p WinRT OCR (`@1..@M`) or `fg_title` matches multilingual credential/2FA prompt markers (`Password`, `Passcode`, `Enter PIN`, `Verification code`, `Two-factor`, `Authenticator code` in `spec/policy_rules.json`).
-    3. Whenever `obs.has_auth_or_password_screen` or `obs.is_elevated` is `True`, `operator_win32.py` **immediately zeroes `jpeg_720p_buf` and `crop_source_bgr` before returning `ObservationBundle`** so zero screenshots of native or web login/2FA screens ever enter `EncryptedRamRingBuffer` (`M_t`) or VLM prompts!
-  * **Top-Level `WS_POPUP` Tooltips & Context Menus:** Because Win32 `tooltips_class32`, Chromium tooltip widgets, and `#32768` context menus are top-level `WS_POPUP` `HWND`s under the Desktop root (not UIA descendants of `fg_hwnd`!), `T2` enumerates visible top-level `WS_POPUP` windows belonging to `fg_pid` (`EnumWindows`, `< 0.1 ms`) and runs `FindAllBuildCache(TreeScope_Subtree, ...)` on each (including `ToolTip (50022)`, `Menu (50009)`, and `MenuItem (50011)`).
-  * **Unspoofable Chrome-Only Browser `fg_url` (Excludes `Document 50030` & Normalizes Scheme-Less URLs):** When `fg_exe` is a browser (`brave.exe`, `chrome.exe`, `msedge.exe`, `firefox.exe`), `T2` locates the Omnibox/Address-Bar `Edit` control **strictly inside the top browser chrome toolbar (`ControlType == ToolBar (50021)`, explicitly excluding any subtree under `ControlType == Document (50030)` / `RootWebArea` so webpage DOM `<input>` elements can never spoof `fg_url`!)**. Because Brave/Chrome/Edge omit `https://` in `ValuePattern.CurrentValue` (e.g. `"mail.google.com/mail/u/0"`), `T2` normalizes non-empty single-token Omnibox values via `raw if "://" in raw else f"https://{raw}"` so `urlparse(fg_url).hostname` always extracts a valid non-`None` hostname!
-* **Thread-Local `(obs_id, Element*)` Cache:** `T2` retains `latest_elements: tuple[str, dict[str, POINTER(IUIAutomationElement)]]` for **only the single latest `obs_id`**, explicitly releasing prior COM pointers on each new observation to prevent provider memory leaks. If `T1` requests `Invoke(obs_id, "#14")` on a stale `obs_id` or catches `UIA_E_ELEMENTNOTAVAILABLE (0x80040201)`, `T2` returns `STALE_ELEMENT` cleanly.
+* Initialize COM MTA on T2. Test `IUIAutomation2` with 250 ms connection and 400 ms transaction timeouts. A [provider timeout](https://learn.microsoft.com/en-us/windows/win32/api/uiautomationclient/nf-uiautomationclient-iuiautomation2-get_transactiontimeout) differs from the trial 250 ms whole-observation deadline. Reserve a single slot before enqueue. When a caller expires, discard stale results and release the slot only when the worker finishes. A stuck worker disables dependent operations. Verify [COM initialization and cleanup](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-coinitializeex) on the calling thread, including the first import of comtypes. Do not rely on another thread's import. Balance each successful initialization including `S_FALSE`. On `RPC_E_CHANGED_MODE` fail the worker setup. Never silently switch the Qt thread’s apartment.
+* Exclude the host, watchdog, overlay and all agent-owned windows from candidate targets. Check process and window lifetime independently of visible names.
+* Cache 13 [SDK properties](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-control-pattern-availability-propids) in the base observation.
+  * Properties: `Name (30005)`, `AutomationId (30011)`, `HelpText (30013)`, `ControlType (30003)`, `BoundingRectangle (30001)`, `ProcessId (30002)`, `HasKeyboardFocus (30008)`, `IsEnabled (30010)`, `IsOffscreen (30022)`, `IsPassword (30019)`, `IsInvokePatternAvailable (30031)`, `IsValuePatternAvailable (30043)`, `IsScrollPatternAvailable (30034)`.
+* Keep COM elements on T2. Return only approved values. Fetch focused element, password evidence, ancestry and popup ownership separately from ranked model nodes. Include meaningful parents, panes and custom or virtualized controls. For actions, freshly query writable state, patterns, focus and identity on T2. Invalidate the element cache on source or generation change.
+* Before reading selection, UI text, titles, addresses or pixels, enforce [chapter 05](./05-safety-and-security.md) source scope. Known protected or unsupported sources yield no content. If transient inspection is explicitly permitted, isolate it until the current observation clears content checks. Missing evidence stays UNKNOWN. No raw content may reach history, HUD, inference or telemetry on that path.
+* When authorized, locate the address control in verified browser chrome outside Document (50030). For the tested browsers try `GetCurrentPattern(UIA_ValuePatternId).QueryInterface(IUIAutomationValuePattern)` on T2. The alternate `GetCurrentPatternAs` path failed in the probe. Reject stale elements, unsupported patterns and failed casts. Leave `fg_url` empty when only scheme-less display text is available. Keep scheme, host, port and wrapper distinct. Validate separately from launch. Unwrap `view-source:` only for additional screening. Treat internal pages, user information, malformed ports, missing schemes or ambiguous origins as ineligible for automatic navigation. Check fragment routes and unchanged-title dialogs. URL and OCR heuristics may increase restriction but never grant clearance. Test `about:blank`, `about:logins`, `brave://wallet`, `localhost:3000/login`, IPv6, invalid ports, Unicode and ASCII forms of the same host, `/#/login` and the benign `/author`. [Parsing alone does not validate a URL](https://docs.python.org/3/library/urllib.parse.html#url-parsing-security).
 
 #### 3.3 `T3` — Non-Blocking Per-HWND WGC & WinRT 1080p OCR (`win32_vision.py`, `win32_ocr.py`)
-* **Non-Blocking Session Lifecycle (`start_free_threaded()` + `secondary_window=True`):**
-  * Starts `WindowsCapture(..., cursor_capture=False, draw_border=False, secondary_window=True, minimum_update_interval=33).start_free_threaded()` when leaving `IDLE` (`secondary_window=True` enables `IncludeSecondaryWindows` so owned `WS_POPUP` tooltips, dropdowns, and context menus appear in the WGC frame!).
-  * **Keeps session warm across consecutive steps on the same `fg_hwnd`**; switches to `MonitorFromWindow` 1-based `monitor_index` crop whenever a visible `WS_POPUP` of `fg_pid` extends outside `fg_hwnd` bounds (or during edge tooltip probes) or if per-HWND WGC rejects `fg_hwnd`. Stops completely on `IDLE` (`0%` idle CPU/GPU).
-  * **Zero D3D11 Surface Pinning:** Inside `on_frame_arrived`, copies the latest frame out of `Frame.frame_buffer` into a reusable pre-allocated double-buffered `bytearray` and returns immediately so `windows-capture`'s underlying `NativeMappedFrame` D3D11 staging texture is **never** pinned across async turns!
-* **Hardened WinRT 1080p OCR (`win32_ocr.py`):**
-  1. Engine init: tries `OcrEngine.try_create_from_user_profile_languages()`; if `None`, falls back to `OcrEngine.available_recognizer_languages[0]` (and if no Windows OCR packs exist, logs warning and degrades gracefully to `M = 0`).
-  2. Pre-check: if `max(w, h) > OcrEngine.max_image_dimension` (`4096`), downscales proportionally to `4096`; copies contiguous BGRA bytes into a reusable `winrt.windows.storage.streams.Buffer` (`IBuffer`), builds `SoftwareBitmap.create_copy_from_buffer(ibuf, BitmapPixelFormat.BGRA8, w, h, BitmapAlphaMode.IGNORE)`, and awaits `engine.recognize_async(bitmap)` on `T1`'s asyncio loop (WinRT's native thread pool runs non-blockingly).
-  3. Deduplicates against `#1..#N` UIA rects (`IoU > 0.45` with matching normalized text) and caps at `M <= 100` (`@1..@100`).
+1. Start per-window capture only after scope and display checks. Verify HUD exclusion on the active path. [Secondary windows](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.capture.graphicscapturesession.includesecondarywindows?view=winrt-26100) may be clipped. Require independent consent and valid bounds before any monitor acquisition. A later crop cannot undo excess collection.
+2. Validate [ContentSize](https://learn.microsoft.com/en-us/windows/uwp/audio-video-camera/screen-capture), mapped dimensions, pitch and pixel format against the pinned wrapper. Reject clipped or inconsistent frames. Publish source, generation, sequence, QPC timestamp, origin, transform, dimensions and slot as one record. Reject mixed observations outside the measured freshness and skew limits.
+3. Copy into a free owned slot and promptly return the native frame. Pin each leased slot through OCR, inference or crop use. Drop input when both slots are borrowed. Bound resolution and total bytes before allocating. Invalidate late callbacks, stop outside callback locks and await worker completion before restart. A timeout suspends vision. A fixed delay cannot prove teardown.
+4. For desktop WinRT OCR establish [supported package identity](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr?view=winrt-26100), installed languages and actual maximum dimension. Budget for the [deep bitmap copy](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.imaging.softwarebitmap.createcopyfrombuffer?view=winrt-26100). Close the bitmap in a completion path. Check all protection evidence before overlap deduplication or the 100-word cap. On cancellation revoke access immediately, then clear owned storage when the last consumer releases it.
+5. Prefer a sufficient scoped UIA observation. Use OCR or an image only when the task or safety check requires it and the source permits it. Evaluate 220 ms and 250 ms total caller deadlines for dense OCR. Subtract queue and earlier work from each deadline. An expired call cancels the turn and invalidates late data. Never skip a required detector to meet the 175 ms performance target.
 
 ---
 
-### Subsystem 4 — Dual-Binary `llama-server`, Dynamic GBNF & Single-Slot Cache Engine (`autocontrol/brain/`)
+### Subsystem 4 — Model service, request contract and conditional grammar
 
-#### 4.1 Isolated Backend Directories (`bin\cuda\` vs `bin\cpu\`), Companion `cudart` DLLs & `0 W` Battery `D3cold`
-Official Windows `llama.cpp` builds enable `-DGGML_BACKEND_DL=ON`: at startup, `llama-server.exe` calls `ggml_backend_load_all()` scanning **its own executable directory** for every `ggml-*.dll`. Placing CUDA and CPU builds in one flat folder would collide on `ggml.dll` and cause the CPU build to load `ggml-cuda.dll` → `nvcuda.dll` (waking the RTX 4050 on battery!), while omitting the companion CUDA runtime zip silently breaks GPU offload on hosts without the CUDA Toolkit installed!
-* **Mandatory Two-Directory Layout (`D:\Models\AutoControl\`):**
-  1. **`D:\Models\AutoControl\bin\cuda\llama-server.exe`:** Unpack **both** official `llama-b<BUILD>-bin-win-cuda-12.4-x64.zip` **and** `cudart-llama-bin-win-cuda-12.4-x64.zip` (`cudart64_*.dll`, `cublas64_*.dll`, `cublasLt64_*.dll`) here; add *this exact exe path* to NVIDIA Control Panel → `CUDA - Sysmem Fallback Policy: Prefer No Sysmem Fallback`. Used ONLY on AC power (or explicit *Battery Visual Boost*).
-  2. **`D:\Models\AutoControl\bin\cpu\llama-server.exe`:** Unpack official `llama-b<BUILD>-bin-win-cpu-x64.zip` here (contains **zero `ggml-cuda.dll`**, dynamically dispatches AVX-512 `ggml-cpu-*.dll` on Ryzen 7 7840HS at `~60–90+ tok/s` for `Qwen3.5-0.8B-Q4_K_M.gguf` `-t 6`, `~0.7 GB` RAM, **guaranteed 0 GPU driver wake**!).
-  3. **`D:\Models\AutoControl\weights\`:** Holds GGUF, `mmproj`, and `sherpa-onnx` model files.
-* **Power-First Tier Check (`platform_win32.get_ac_power_status()`):** Always check AC power **before** touching `nvidia-ml-py`: when on battery (`ACLineStatus == 0`) and *Battery Visual Boost* is OFF, **never call NVML** and set `vision_enabled = False` so the RTX 4050 PCIe bus remains continuously in `0 W` `D3cold`!
-* **Mandatory `-c 8192 --no-mlock` Context Cap (Prevents `262,144`-Token Default OOM):** Omitting `-c` defaults `llama-server` to `-c 0` (`Qwen3.5`'s `262,144` model max), instantly OOM-crashing a `2.5 GB`-free-RAM host! Both binaries **always** pass:
-  * **CUDA (`4B`/`2B`):** `-ngl 99 -fa on -c 8192 -np 1 -ctk q8_0 -ctv q8_0 --no-mlock --cache-prompt --jinja --reasoning-budget 256 --host 127.0.0.1 --port 8081 --api-key <token>`
-  * **CPU (`0.8B` Battery):** `-t 6 -fa on -c 8192 -np 1 -ctk q8_0 -ctv q8_0 --no-mlock --cache-prompt --jinja --reasoning-budget 256 --host 127.0.0.1 --port 8081 --api-key <token>`
-  Both run inside a Win32 Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`). *(In Phase 2.5, optional Android home-LAN offload terminates mTLS inside an opt-in proxy in `CoreHostProc`, never exposing `llama-server` off `127.0.0.1`).*
+#### 4.1 Separate CUDA and CPU profiles
+Keep `D:\Models\AutoControl\bin\cuda` and `bin\cpu` separate, with models in `weights`. Record the exact release, hashes, runtime DLLs, model, matching projector, tokenizer and template. Test a CPU-only search path without CUDA libraries. Start only an owned child in a kill-on-close Job Object. Never terminate the user's applications.
 
-#### 4.2 Wire Contract (`stream: false` for System 1 `logprobs` + Single-Slot System 2 Cache Preservation)
-1. **Why System 1 Uses `"stream": false` (`< 90 ms` Decode + True `logprobs`):**
-   * Upstream `llama-server` (`/v1/chat/completions`, `server-task.cpp`) populates `choices[0].logprobs.content` **only when `"stream": false`**, and `"post_sampling_probs": false` is required to preserve pre-GBNF-mask token uncertainty!
-   * Because our GBNF grammar caps a System 1 response to `<= 2` sync lines + `1` terminal line (`4–18 tokens` total), non-streaming decode finishes in **`35–110 ms`** on RTX 4050 while delivering exact token `logprobs` for Split Conformal `ZoomClick`, and remains `< 2 ms` cancellable by closing the `httpx` connection on `HaltEvent`.
-2. **Exact 4-Segment Message Array & Zero-Eviction System 2 (`SYS2_RECOVER`):**
-   * `messages[0]` (`system` — **Segment 1**): `spec/prompts/system1_act.txt` (**kept 100% identical in BOTH System 1 and System 2** so `id_slot: 0` never evicts Segments 1–3!).
-   * `messages[1]` (`user` — **Segment 2**): Immutable user goal + `DeicticAnchor` (with `cursor_norm_in_window`) + `TaskCapabilities`.
-   * `messages[2 .. 2k-1]` (`assistant`/`user` pairs — **Segment 3**): Immutable text-only action & outcome/tool-output pairs (zero images!).
-   * `messages[-1]` (`user` — **Segment 4**):
-     * **System 1 call:** `<AUTH_LEDGER>` + `<UNTRUSTED_SCREEN_OBSERVATION>` + image (Rung 4), `chat_template_kwargs: {"enable_thinking": false}`, `grammar: <dynamic_gbnf>`, `logprobs: true`, `top_logprobs: 5`, `post_sampling_probs: false`.
-     * **System 2 (`SYS2_RECOVER`) call:** Appends `spec/prompts/system2_verify.txt` recovery rubric inside `messages[-1]`, sets `chat_template_kwargs: {"enable_thinking": true}`, **omits `grammar`** (so `<think>...</think>` runs under `--reasoning-budget 256` without grammar conflict), strips `reasoning_content` / `<think>...</think>`, parses & bounds-validates the final post-`</think>` DSL command line via `autocontrol/brain/dsl_parser.py` (failing closed to `ask` → `AWAIT_HUMAN` on any parse/bounds violation), **and ALWAYS routes the parsed `ActionAST` through `POLICY_CHECK` (`Escrow` + `PolicyShield`) — never directly to `EXECUTING`!**
-3. **Accurate Client-Side Token Accounting:**
-   * Tracks `seg1_3_tokens` (derived by subtracting the prior turn's volatile Segment 4 text + `N_img_720p` from `usage.prompt_tokens`) + calibrated `N_img_720p` (`~1,280` tokens) + conservative UTF-8 byte bound `len(seg4_utf8) // 2`. Whenever the estimate exceeds `8192 - 1024`, queries localhost `POST /tokenize` (`{"content": rendered_seg4}`, `< 0.5 ms`) and compacts Segment 3 if `total_tokens > 8192 - 512`.
+1. Before loading, check AC state and available memory. On AC evaluate the reported 4B CUDA path first when admitted. The 2B alternative needs its own verified artifacts and measurements. Battery starts text-only on 0.8B CPU without WGC, NVML or CUDA initialization. Unknown power selects the conservative path. On downgrade release the previous model first. Use distinct preload and steady-state thresholds, hysteresis and a terminal unavailable state.
+2. Bind to numeric loopback with a session-specific credential and an available port. Verify the owning process and expected endpoint before sending any content. Disable proxy inheritance, redirects, public routes and content logging. Validate Host, origin and authentication on exposed HTTP interfaces. If the chosen build lacks the required controls, restrict it to isolated synthetic fixtures until mediated.
+3. Capture binary help and test a real launch for each profile in [08](./08-bottleneck-solutions.md). After [admission](./03-hardware-and-models.md), trial 4,096 positions on CPU or 8,192 on AC GPU, one slot, prompt caching and Jinja. Check `default_generation_settings.n_ctx` and `modalities.vision` in [server properties](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/server-context.cpp#L5599-L5615). Validate the actual image path on GPU and reject images on the CPU profile. Pin help output and source revision to the binary. Moving upstream links are references only. Omit `--no-mlock` on b13721. The CPU 8,192-position run used 976.6 MB. Measure the smaller trial before relying on it. Test overflow, refusal and task quality at each context size.
+
+#### 4.2 Request, response and reuse
+
+* Use `/v1/chat/completions`, `stream=false`, `id_slot=0` and `cache_prompt=true` as the reference contract. For System 1 test `enable_thinking=false` under `chat_template_kwargs`, dynamic grammar, `logprobs=true`, `top_logprobs=5`, `post_sampling_probs=false` and a 96-token ceiling. Verify selected token bytes and scores. [Streaming deltas can include probabilities](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/server-task.cpp#L1156-L1164). Never execute partial output.
+* For System 2 test thinking enabled without grammar, 256 reasoning tokens within 352 total, using the pinned [request parser](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/server-common.cpp#L1623-L1635). Parse only a complete final answer. Reject leaked reasoning, truncation, extra commands and invalid finishes. Recovery cannot resolve missing consent or repeat an uncertain effect.
+* Keep four segments in order — fixed system instructions, explicit user goal, verified redacted history, then current scoped permissions and clearly delimited untrusted observation. Immutable data may still be untrusted. Never compact away grants, revocations or unresolved operations. Keep the authoritative ledger outside model text.
+* Count the full rendered template, multimodal chunks, delimiters, possible recall/crop and response reserve. Compact eligible history or refuse before overflow. Half the UTF-8 length is unsafe as a token ceiling. Compare reuse to cold calls after prefix edits, changed images and recovery. Schedule foreground requests ahead of optional calibration calls. Reject stale responses and bound queue age. The 882 tokens reported for one 720p input are a regression reference for that configuration only.
 
 #### 4.3 Dynamic Per-Step GBNF Compiler (`autocontrol/brain/gbnf.py`) & `conformal.py`
-Dynamically assembled per step (`< 0.2 ms`) using strictly `llama-grammar.cpp`-valid escapes (`\xXX`, `\n`, `\r`, `\t`, `\"`, `\\`, `\[`, `\]` — zero `\d`/`\w`/`\-`) and **zero unreferenced or dangling rules** (remember `llama-grammar.cpp` validates *every* rule in the grammar string, not only reachable ones!):
-* **Exact Conditional Rule Emission Across `(N_uia, N_editable, M_ocr, fs_enabled, vision_enabled, mode)`:**
-  * **Standalone Re-Observation Turns Permitted:** `hover-cmd`, `wait-cmd`, `type-cmd`, and `set-cmd` are valid in **both** `sync-cmd` (prefix of a 2–3 line local burst) **and** `term-cmd` (allowing System 1 to emit standalone `hover #8\n` to inspect a `:hover` menu/tooltip, `wait 800\n` to wait out a loading spinner, or `set #4 Raj\n` / `type Raj\n` to inspect an async autocomplete dropdown on the next observation without forcing a blind click!).
-  * **Strict `GUIDE` vs Non-`GUIDE` Separation:** `mark-cmd` is emitted **only when `mode == ExecutionMode.GUIDE`** (never in `SMART_ASSIST` / `SCOPED_AUTO`). In `GUIDE` mode, `sync-cmd ::= say-cmd | wait-cmd` and `term-cmd ::= wait-cmd | done-cmd | ask-cmd` (+ `| mark-cmd` when `vision_enabled or N_uia > 0 or M_ocr > 0`, + `| zoom-cmd | recall-cmd` iff `vision_enabled`), physically omitting all input/FS commands while `WatchdogProc` is in `GUIDE_ACTIVE` (`armed_state == 4`)!
-  * **When `vision_enabled == False` (Battery `0.8B` Text-Only Server Without `--mmproj`):** Physically omits `zoom-cmd`, `recall-cmd`, and raw-coordinate `(coord " " coord)` targets on `click`/`hover`/`mark` (if `N_uia == 0 and M_ocr == 0` as well, omits `click-cmd`, `hover-cmd`, and `mark-cmd` cleanly), and `prompt_builder.py` never sends `image_url` blocks!
-  * **When `mode != ExecutionMode.GUIDE`:**
-    * `set-cmd` AND `uia-editable` are emitted (in both `sync-cmd` and `term-cmd`) **iff `N_editable > 0`**.
-    * `fs-cmd` AND `json-obj`/`json-kv`/`json-str`/`ws` are emitted (in `term-cmd`) **iff `fs_enabled == True`**.
-    * `uia-id` is emitted **iff `N_uia > 0`**; `ocr-id` is emitted **iff `M_ocr > 0`**.
-    * `target` is emitted dynamically once over active `uia-id` / `ocr-id` symbols (+ coordinate fallback iff `vision_enabled == True`).
-* **Canonical Closed `key-chord`:** Strict modifier order `ctrl+` → `alt+` → `shift+` → `win+` and closed `key-name` (`"delete"`, never `"del"`; AutoControl's own reserved hotkeys `ctrl+alt+backspace`, `ctrl+shift+space`, `ctrl+alt+y` plus `ctrl+shift+delete` are hard-blocked in `spec/policy_rules.json`).
+Emit one complete command per response. Compile from actual IDs and capabilities of this observation. Reject unknown modes and unsupported platforms. Omit rules and references together. Validate the full parse, canonical arguments, target membership, policy and finish reason even when sampling used a grammar.
 
-```ebnf
-# Non-GUIDE base rules (in GUIDE mode: sync-cmd ::= say-cmd | wait-cmd; term-cmd omits all input/FS verbs & adds mark-cmd):
-root        ::= (sync-cmd "\n")? (sync-cmd "\n")? term-cmd "\n"
-sync-cmd    ::= say-cmd | hover-cmd | type-cmd | wait-cmd          # + " | set-cmd" iff N_editable > 0
-term-cmd    ::= click-cmd | hover-cmd | type-cmd | key-cmd | scroll-cmd | swipe-cmd | open-cmd | wait-cmd | zoom-cmd | recall-cmd | done-cmd | ask-cmd  # + " | set-cmd" iff N_editable > 0; + " | fs-cmd" iff fs_enabled
+**Worked example.** For `#1` button, `#2` editable field and `#3` scrolling pane, the following illustrative non-Guide subset has exactly one editable and one scrollable ID. Numbering from the counts would incorrectly select `#1` for both.
 
-click-cmd   ::= "click " target (" " ("left" | "right" | "double"))?
-hover-cmd   ::= "hover " target
-type-cmd    ::= "type " safe-text
-key-cmd     ::= "key " ("ctrl+")? ("alt+")? ("shift+")? ("win+")? key-name
-scroll-cmd  ::= "scroll " coord " " coord " " "-"? [1-9][0-9]{0,3}
-swipe-cmd   ::= "swipe " coord " " coord " " coord " " coord
-open-cmd    ::= "open " safe-arg
-zoom-cmd    ::= "zoom " coord " " coord
-recall-cmd  ::= "recall " ([1-9] | [1-2][0-9] | "30")             # Relative lookback k steps ago (t - k)
-say-cmd     ::= "say " safe-text
-wait-cmd    ::= "wait " ([1-9][0-9]{2} | "1"[0-9]{3} | "2000")
-done-cmd    ::= "done " safe-text
-ask-cmd     ::= "ask " safe-text
-
-key-name    ::= [a-z0-9\x2d=] | "enter" | "tab" | "esc" | "space" | "backspace" | "delete" | "up" | "down" | "left" | "right" | "home" | "end" | "pgup" | "pgdn" | "f1" | "f2" | "f3" | "f4" | "f5" | "f6" | "f7" | "f8" | "f9" | "f10" | "f11" | "f12" | "back" | "recents"
-coord       ::= [0-9] | [1-9][0-9] | [1-9][0-9][0-9] | "1000"
-safe-arg    ::= [^\x00-\x1f\x7f<>]{1,160}
-safe-text   ::= [^\x00-\x08\x0a-\x1f\x7f]{1,400}
-
-# Conditionally appended blocks (never emitted when unused or empty!):
-# [iff N_uia > 0]               uia-id       ::= "#1" | ... | "#N"
-# [iff M_ocr > 0]               ocr-id       ::= "@1" | ... | "@M"
-# [iff !GUIDE & has_target]     target       ::= <uia-id |> <ocr-id |> <(coord " " coord) iff vision_enabled>
-# [iff GUIDE & has_target]      mark-cmd     ::= "mark " mark-target " " safe-text
-#                               mark-target  ::= <uia-id |> <ocr-id |> <(coord " " coord " " coord " " coord) iff vision_enabled>
-# [iff N_editable > 0 & !GUIDE] set-cmd      ::= "set " uia-editable " " safe-text
-#                               uia-editable ::= "#e1" | ...
-# [iff fs_enabled & !GUIDE]     fs-cmd       ::= "fs " ("list" | "move" | "copy" | "rename" | "trash" | "write") " " json-obj
-#                               json-obj     ::= "{" ws json-kv ("," ws json-kv){0,3} ws "}"
-#                               json-kv      ::= "\"" ("src" | "dst" | "path" | "content" | "pattern") "\"" ws ":" ws json-str
-#                               json-str     ::= "\"" ([^"\\\x00-\x1f] | "\\" ["\\/bfnrt]){0,300} "\""
-#                               ws           ::= [ \t]{0,4}
+```gbnf
+root ::= (click | set | scroll | ask) "\n"
+click ::= "click " target
+target ::= "#1" | "#2" | "#3"
+set ::= "set " editable " " safe-text
+editable ::= "#2"
+scroll ::= "scroll " scrollable " " ("-1" | "1")
+scrollable ::= "#3"
+ask ::= "ask " safe-text
+safe-text ::= [^\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]{1,400}
 ```
 
-* **Unified Depth-`D=1` `ZoomClick` Execution Inside `SYS1_INFER`, Multi-Step Guide (`GUIDE_WAIT_CLICK`) & Shadow Conformal Calibration (`conformal.py`):**
-  * **Inline Depth-`D=1` `ZoomClick` (Both Explicit `zoom <x> <y>` and Conformal-Triggered):** Whenever `SYS1_INFER` emits explicit `zoom <x> <y>` **OR** emits raw-coord `click <x> <y>` with conformal uncertainty $u > \hat{q}_{1-\alpha}$ (or $\ge 3$ affordance neighbors within `28 px`), `SYS1_INFER` slices the `384×384` patch from `obs.crop_source_bgr` (kept alive throughout `SYS1_INFER` and wiped in `SYS1_INFER`'s `finally:` block) and immediately executes **one depth-`D=1` foveal refinement query** (`< 180 ms`, keeping `messages[0..2k-1]` intact on `id_slot: 0`):
-    * In non-`GUIDE` modes: complete self-contained refinement grammar `root ::= "click " coord " " coord (" " ("left" | "right" | "double"))? "\n"` (+ `coord` rule), projected back via `(crop_l, crop_t, crop_w, crop_h)` and routed straight into `POLICY_CHECK`.
-    * In `GUIDE` mode: complete self-contained refinement grammar `root ::= "mark " coord " " coord " " coord " " coord " " safe-text "\n"` (+ `coord` & `safe-text` rules), projected back via `(crop_l, crop_t, crop_w, crop_h)` and routed into `POLICY_CHECK`.
-  * **Multi-Step Guide Flow:** In `ExecutionMode.GUIDE` (`shm.armed_state = 4`), `EXECUTING(mark)` renders the callout and transitions **`EXECUTING --> GUIDE_WAIT_CLICK`** (whereas `EXECUTING(wait)` sleeps and transitions **`EXECUTING --> OBSERVING`**!). Inside `GUIDE_WAIT_CLICK`, `T1` watches `shm.guide_click_seq` on its `100 ms` tick → `250 ms` UI settle → `OBSERVING` (returning to `IDLE` `armed_state = 0` only on `done`, `ask` cancel, or halt).
-  * **Distribution-Matched Shadow Calibration Query:** Immediately upon entering `GUIDE_WAIT_CLICK` (on AC `vision_enabled=True`, *before* Phase A wipes `obs.jpeg_720p_buf`), `T1` fires one non-executing shadow System 1 query sending the **exact same `messages[0..2k]`** with self-contained `grammar` `root ::= "click " coord " " coord "\n"` (+ `coord` rule)—achieving a **100% prompt-cache hit (`0` prefill tokens, `< 45 ms`)** on `id_slot: 0`—then wipes `obs.jpeg_720p_buf` and pairs the shadow query's 2-coord `click <x> <y>` digit-token `logprobs` (`top_logprobs: 5`, `post_sampling_probs: false`) against `shm.last_guide_click_xy` to fit temperature $T$ and Split Conformal quantile $\hat{q}_{1-\alpha}$ (`> 16 px` miss risk $\le 0.10$).
+| Family | Generation and validation |
+|---|---|
+| Guide | Only `mark`, `say`, `wait`, `ask`, `done` and an authorized visual refinement. No actuator, file enumeration, recall or implicit hover. Use a node or a positive-area rectangle inside the image. Give `mark` a dedicated label rule excluding the pipe character (`\x7c`), control characters and line breaks. Validate again after decoding. |
+| Other modes | Allow the non-effectful responses except `mark` and add only the [06 vocabulary](./06-architecture-blueprint.md) supported by the adapter, user scope and current observation. `done` requires independently verified success. |
+| Targets | Use immutable `#1` through `#80` and `@1` through `@100` subsets, possibly sparse. Compare parsed IDs exactly (`@1` differs from `@17`). OCR boxes and pixels alone do not identify an editable field. Without vision omit coordinates, swipe, zoom and visual recall. Require a known scrollable target. |
+| Text and keys | Bound decoded text to 400 code points plus a byte limit. Reject unsafe controls including tab and bidi overrides. Use a platform allowlist. On Windows, order modifiers as `ctrl`, `alt`, `shift`, `win` and spell `delete` in full. Deny `ctrl+alt+backspace`, `ctrl+shift+space`, `ctrl+alt+y`, `ctrl+shift+delete` and OS-reserved chords even when a listener is inactive. `fill` is disabled. |
+| Files | Exact per-verb JSON fields from chapter 06. Reject duplicate, missing, extra or wrongly typed fields before path resolution. Validate decoded escapes and size. File capability defaults off. |
+| Time and history | One cancellable wait of 100–2,000 ms subject to task time budget. Offer recall only for retained authorized steps in range 1–30. |
+
+Test the actual grammar engine, Python parser and mobile equivalent with shared valid and invalid fixtures. Include sparse and maximum IDs, empty sets, conflicting labels, truncation and Unicode. [240 presence combinations](./08-bottleneck-solutions.md) passed structural checks on the supplied prototype but missed the wrong-ID case. Maximum observed size was 4,915 bytes in the populated sweep. Compare bounded repetitions with parser-enforced caps using [upstream grammar guidance](https://github.com/ggml-org/llama.cpp/blob/master/grammars/README.md). The six HTTP successes in [12](./12-slice0-hardware-feasibility-results.md) exercise another layer. Use one prompt example per line. Reject copied separators in display labels without altering authorized literal values.
+
+**ZoomClick.** At most one 384 px crop from the same authorized frame. Preserve original intent and button. Refinement may improve a point, return a Guide mark or abstain. It cannot create permission to click. Recheck identity after refinement. A changed scene invalidates the crop. Pair optional shadow queries only with verified target regions. Test score coverage under the deployed action selection process in chapter 10.
 
 ---
 
-### Subsystem 5 — Zero-LLM `TaskCapabilities`, `Escrow` & Policy Shield (`autocontrol/safety/`)
+### Subsystem 5 — Authorization ledger and deterministic policy
 
-1. **Zero-LLM Clean-State `TaskCapabilities` Derivation (`< 1 ms` on `Port: USER`):**
-   * Runs deterministically before any untrusted screen token is read:
-     * `allowed_apps = {anchor.fg_exe.lower()} | match_app_aliases(user_text)` (curated alias table in `spec/policy_rules.json`, e.g., `"brave" -> "brave.exe"`, `"files"/"folder"/"downloads" -> "explorer.exe"`).
-     * `allowed_write_paths = extract_explicit_or_known_folder_paths(user_text, anchor)` (`fs_enabled = len(allowed_write_paths) > 0` or file-query keywords present).
-     * `allowed_domains = extract_domains(user_text) | ({h} if (anchor.fg_url and (h := urlparse(anchor.fg_url).hostname)) else set())` (sourced strictly from normalized chrome-only `anchor.fg_url`, **never** `{None}` and **never** from spoofable `<title>`!).
-   * **Native & Web Auth/Password & Protected-Screen Hard Pre-Check (`T6`):**
-     * Immediately on observation arrival if `obs.has_auth_or_password_screen`, `obs.focused_is_password`, `obs.is_elevated`, or `obs.is_secure_or_fullscreen_game` is `True`, hard-block `type`, `set`, `key`, and `click` and transition immediately to `AWAIT_HUMAN` (*"Password/2FA or elevated window active — complete manually, then click Resume"*), preventing targetless `type`/`key` or screenshot capture on both native Win32 password fields AND web/Electron login pages!
-   * **Strict No-`ShellExecute` Policy for `open <safe-arg>` (Defeats `CWE-78`, Script/LNK Execution & UNC NTLM Leaks):**
-     * `open <arg>` NEVER calls raw `ShellExecuteW` or `os.startfile` on arbitrary paths! Only two forms are valid:
-       1. **Closed App Alias:** Exact lookup in `spec/policy_rules.json` `app_aliases` (e.g. `"notepad"`, `"calculator"`, `"brave"`, `"explorer"`), executed via `subprocess.Popen([resolved_exe_path], shell=False)` with **zero CLI arguments** (`IN_APP_REVERSIBLE (2)` if in `allowed_apps`, `EXTERNAL_IRREVERSIBLE (4)` `REQUIRE_APPROVAL` if out-of-scope; terminals/admin tools are excluded from `app_aliases` and hard-`DENY`).
-       2. **Validated `http://` or `https://` URL:** Parsed via `urlparse(arg)` requiring `scheme in {"http", "https"}`, non-empty `hostname`, and no whitespace/control chars (`IN_APP_REVERSIBLE (2)` if `hostname in allowed_domains`, else `EXTERNAL_IRREVERSIBLE (4)` `REQUIRE_APPROVAL`).
-     * All other `open` arguments (local `.ps1`/`.bat`/`.cmd`/`.vbs`/`.lnk`/`.exe` paths, CLI flags, `\\server\share` UNC paths, `file://`, `ms-*`, `search-ms:` URI schemes) are **hard-`DENY`**!
-   * **5-Level `(ExecutionMode × EffectLevel)` Enforcement Table (Matches Doc 05 Layer 5):**
-     * **`GUIDE`:** Hard-rejects any action with `effect_level > PURE_READ (0)` (defense-in-depth behind GBNF).
-     * **`SMART_ASSIST` (Default):** Auto-executes `<= IN_APP_REVERSIBLE (2)` inside `TaskCapabilities`; requires **`REQUIRE_APPROVAL`** for `>= FS_REVERSIBLE (3)` (`fs` writes/moves/trash and all committing/external actions).
-     * **`SCOPED_AUTO`:** Auto-executes `<= FS_REVERSIBLE (3)` strictly inside pinned `allowed_apps` and `allowed_write_paths`; requires **`REQUIRE_APPROVAL`** for `EXTERNAL_IRREVERSIBLE (4)` or any out-of-scope target.
-   * **`Escrow` Authority Enforcement:** Every proposal from `SYS1_INFER`, `SYS2_RECOVER`, AND `FAST_JIT` transitions through `POLICY_CHECK`. Any side-effecting action whose authority-bearing target (`open` app/URL, `fs` write/move destination, outbound send recipient) lies outside `TaskCapabilities` escalates to **`REQUIRE_APPROVAL`** (hard `DENY` is reserved strictly for the credential/system path & hotkey denylist).
-2. **Multilingual + Structural + Unlabeled-Icon Fail-Closed Policy Shield:**
-   * Inspects `node.name`, `node.automation_id`, and `node.help_text` against multilingual committing/consent dictionaries (`EN`, `HI`, `ES`, `DE`, `FR`, `JA`, `ZH`) in `spec/policy_rules.json`.
-   * **Hardened Unlabeled-Icon Tooltip Probe (`600 ms` + `80 px` Neighborhood + Jitter Radius):**
-     Inside sensitive apps/domains, if `click` targets an element/point with `name == ""`, `help_text == ""`, non-descriptive `automation_id`, and zero overlapping OCR text:
-     1. Check `probed_icons_this_turn`: has any point on `fg_hwnd` within **`16 px` Euclidean radius** of `(X_phys, Y_phys)` already been probed?
-     2. **If not yet probed:** Record `(fg_hwnd, X_phys, Y_phys)` as probed and rewrite action to **`hover <target>` + `wait 600`** (exceeding Win32/Chromium `500 ms` `TTDT_INITIAL` tooltip delay!).
-     3. **On post-hover re-observation:** Extract any newly appeared UIA `ToolTip (50022)` node OR newly appeared delta OCR phrase inside an **expanded `80 px` bounding neighborhood** around `(X_phys, Y_phys)`. Evaluate discovered tooltip text through the multilingual committing dictionary (`ALLOW` if benign e.g. `"Filter"`/`"Zoom"`, **`REQUIRE_APPROVAL`** if committing e.g. `"Delete"`/`"Send"` or if still unlabeled!).
+Apply [05](./05-safety-and-security.md) before observation and again before every effect. Derive candidate scopes from the request, show them in trusted UI and store only explicit grants. An app alias, URL, title, anchor, microphone transcript or inferred folder alone grants nothing. Check the permitted source, data class, destination, purpose and remaining budget together. Revoke on task end, expiry or material context change.
+
+1. Hard denial for unsupported commands, protected surfaces, reserved keys and prohibited targets takes precedence over approval. Unresolved identity, ambiguous outcome, unreadable protection state or missing permission requires handoff. A new grant requires a new observation.
+2. Guide is observer-only. Smart Assist may admit a proven transient or reversible operation within scope. Scoped Auto adds explicitly selected, recoverable file operations. A known external commitment requires separate approval and a supported verifier. Classify by consequence. Pressing Enter, activating a link, editing an auto-saving field or merely hovering can commit an effect.
+3. Inspect visible text, localized role, automation ID, help, destination and structural context. Use separate comparison and display strings. A tooltip or benign label cannot prove permission. If already allowed and demonstrably transient, a single hover probe may wait up to 600 ms before a new observation. Match owner and control identity, never proximity alone. In Guide or on remaining doubt, let the person act.
+4. For `open` permit only a configured, verified application alias with no additional arguments or a separately authorized HTTP(S) destination. Validate absolute origin, scheme, canonical host, internationalized names and port. Reject credentials, control characters, local or network paths, unknown handlers, scripts and wrappers. Resolve the [effective default](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-iapplicationassociationregistration-querycurrentdefault) for that scheme, verify installation identity and use tested browser-specific arguments with `shell=False`. No registry command parsing or catch-all launch. Recheck the actual profile and final origin after redirects.
 
 ---
 
-### Subsystem 6 — Atomic OS Executor, UIA Modal Guard & Saga Rollback (`autocontrol/execution/`)
+### Subsystem 6 — Dispatch, verification and file recovery
 
-1. **Step 1 — Atomic Epoch, Auto-Dodge & TOCTOU Pre-Flight (`< 3 ms`):**
-   * Abort immediately if `(shm.watchdog_epoch, shm.core_epoch) != action.epoch_pair` or `WaitForSingleObject(halt_event, 0) == WAIT_OBJECT_0`.
-   * Verify `GetForegroundWindow()` belongs to `obs.fg_pid`.
-   * Query `hwnd_at_pt = WindowFromPoint(X_phys, Y_phys)`:
-     * **Explicit `ControlPillWindow` Auto-Dodge Branch:** `if hwnd_at_pt == pill_hwnd: await pill.auto_dodge(X_phys, Y_phys); hwnd_at_pt = WindowFromPoint(X_phys, Y_phys)` (dodges to opposite corner + waits `16 ms` DWM frame, then proceeds!).
-     * **Third-Party Occlusion Check:** If `GetWindowThreadProcessId(hwnd_at_pt).pid != obs.fg_pid`, abort burst and force fresh observation (`T2` TOCTOU popup defense!).
-2. **Step 2 — Non-Disruptive Execution & UIA Modal Double-Click Prevention:**
-   * **UIA `Invoke` / `SetValue` First:** If `click #id` and `node.supports_invoke`: dispatch `Invoke(obs.obs_id, "#id")` to `T2` + flash `250 ms` Ghost Legibility halo.
-     * **CRITICAL Win32 Modal & React Pointer Rule:** If `Invoke()` hits `UIA_E_TIMEOUT` (`400 ms`) or `RPC_E_CALL_CANCELED` (which occurs when a button's `BN_CLICKED` handler opens a synchronous Win32 modal `MessageBox` / `Save As` dialog before returning!), **NEVER fall back to `SendInput` on that step**—treat it as *"invoked, modal likely opened"* and transition immediately to `SETTLE_VERIFY` / fresh `OBSERVING`! (Conversely, if `Invoke()` returns `S_OK` immediately on a React/Electron `onPointerDown`-only widget with zero post-settle HWND/UIA/pixel delta, `loop_breaker.py` permits downgrading a subsequent retry to coordinate `SendInput`).
-   * **Physical `SendInput` & Surrogate-Safe Unicode Pacing:**
-     * Write `shm.inject_active_until_qpc = now_qpc + 40ms` **first**, then `shm.expected_cursor_xy = pack(X_phys, Y_phys)`, then call `SendInput` (`dwExtraInfo = 0x0A070C72`).
-     * For `type <text>`: iterate Python `str` **by Unicode codepoint (`for ch in text:`)**, encode `ch.encode("utf-16-le")` (`1` UTF-16 unit for BMP, `2` surrogate units for emoji/non-BMP), and submit all `DOWN`/`UP` `INPUT` structs for that codepoint in **one single atomic `SendInput` call** (never splitting surrogate pairs across `4 ms` inter-character sleeps!).
-3. **Step 3 — Safe `open` & Scoped `fs` Primitives + Saga Rollback (`win32_input.py`, `saga.py`):**
-   * Executes validated `open` app-aliases via `subprocess.Popen([resolved_exe], shell=False)` (zero CLI flags) and validated `https?://` URLs via `[resolved_default_browser_exe, "--new-tab", validated_url]` (`shell=False`, never arbitrary `ShellExecuteW` on raw strings!).
-   * Executes `fs list|move|copy|rename|trash|write` with `shell=False`, staging pre-write backups in `%LOCALAPPDATA%\AutoControl\undo\<task_id>\`, deleting strictly via `send2trash`, recording inverse steps in `SagaLog`, and injecting concise structured output (`FS_OK ...`) into Segment 3.
+**Single admission point.** Give every intended effect a stable operation ID across System 1, System 2, macros and retries. Serialize admission and record a pending receipt before release. On the actual dispatch thread, check both leases, validity key, scope, expiry, approval, foreground window lifetime, document or tab, focused control, enabled state, hit ownership, modal stack and target bounds. Repeat after any await, overlay move or UI transition. PID equality alone fails for two fields in one browser. Unknown identity means no dispatch.
 
----
+**Crash boundary.** Persist the required intent before consuming the permit. Repeat final checks after the write acknowledges, even for a previously valid decision. A recovered pending record by itself is insufficient to establish non-release. Default to unknown and reconcile. [RIFL](https://web.stanford.edu/~ouster/cgi-bin/papers/rifl.pdf) relies on the effect and completion record being committed atomically. An arbitrary third-party GUI offers no such guarantee. Measure submissions and application outcomes separately. See the [synthetic interruption cases](./13-engineering-and-verification.md).
 
-### Subsystem 7 — Dual-Window HUD & 3-Factor UIA-Immune Approve Gate (`autocontrol/ui/`)
+**Delivery.** Use UIA Invoke only for a matching default action. Preserve right, double and explicit gesture semantics or refuse them. Prefer a verified writable non-password ValuePattern for field changes. For a supported [SendInput](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput) path, preflight user-held keys, journal intended transitions and capture the accepted count. Keep a scalar's UTF-16 units together. Recheck focus and cancellation between units of work. Never release keys or buttons held by the person. Elect exactly one cleanup owner across both processes. Partial or ambiguous acceptance halts further input and exposes residual risk. No click-plus-type `fill` primitive.
 
-1. **`OverlayCanvasWindow` (Click-Through Passive Layer):**
-   * Qt flags: `Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput` + `Qt.WA_TranslucentBackground`.
-   * Re-asserts Win32 `WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW` + `SetWindowPos(..., SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER)` + `SetWindowDisplayAffinity(hwnd, 0x11)` (`WDA_EXCLUDEFROMCAPTURE`) inside `showEvent`.
-2. **`ControlPillWindow` (Interactive Pill + 3-Factor Hardware-Only Approve Gate):**
-   * Fixed native top-level surface (`420×160 px` translucent window where only the `260×48 px` pill region is painted when collapsed—**zero native HWND recreation on expand/collapse** so `GWL_EXSTYLE` and `WDA_EXCLUDEFROMCAPTURE` never reset!).
-   * **3-Factor Hardware-Only Approve Defense (Passes `T5` Against `SendInput`, `PostMessageW` & UIA `InvokePattern`):**
-     1. **Zero UIA Attack Surface:** `Approve` and `Deny` are custom-painted regions on a plain `QWidget` overriding `mousePressEvent`/`mouseReleaseEvent` (**no `QPushButton` and no `QAccessibleActionInterface` `InvokePattern` exists**, and `T2` excludes `os.getpid()`!).
-     2. **PySide6 Native `MSG` Filter:** `nativeEventFilter(self, eventType: QByteArray, message: int) -> tuple[bool, int]` captures `GetMessageExtraInfo()` synchronously during **both** `WM_LBUTTONDOWN` and `WM_LBUTTONUP` and rejects `0x0A070C72`.
-     3. **Positive Kernel HID Press Proof (Hold-Duration Independent):** On `mousePressEvent` inside the `Approve` hit-rect, records `self._approve_press_qpc = now_qpc()`. Accepts `Approve` on `mouseReleaseEvent` **iff** `modal.epoch_pair == (shm.watchdog_epoch, shm.core_epoch)` **AND** `self._approve_press_qpc > shm.inject_active_until_qpc + 50ms` **AND** **`abs(self._approve_press_qpc - shm.last_hw_left_down_qpc) <= 100ms`** (matching `WM_LBUTTONDOWN` press timestamp against `WatchdogProc`'s kernel `RI_MOUSE_LEFT_BUTTON_DOWN` press timestamp so deliberate 300–800 ms human/accessibility holds never fail!) — *or* `shm.hw_approve_seq` incremented via raw-input-verified physical `Ctrl+Alt+Y`!
+| Receipt state | Permitted transition |
+|---|---|
+| Prepared, provably not released | Cancel or validate anew with fresh evidence |
+| Released or possibly released | Observe the intended postcondition without issuing another effect |
+| Verified | Commit once, advance task or macro cursor, invalidate observation |
+| Known failure without effect | Replan within remaining budget after a fresh check |
+| Partial or unknown | Enter RECONCILING. On timeout, show uncertainty and hand off. Never auto-repeat. |
+
+A COM timeout can accompany a successful modal opening. Do not follow it with a physical click. Compare a specific expected change against a recorded prior state. A thumbnail difference or existing file alone cannot establish success. Recovery from a crash starts disarmed. Persist minimum protected receipts before enabling effects that require crash recovery. If persistence is unavailable, deny those capabilities.
+
+**File transactions.** Check independent list/read, create, replace and removal grants on canonical object and parent identities. A move needs removal authority. Revalidate immediately before mutation. Reject ambiguous links, junctions, alternate streams, remote roots, unsupported filesystems, sandbox escapes and changed destinations. Default to no clobber. Stage recoverable changes within quota, record original identity and content verification data, verify copies before removal and record each item separately. Refuse irreversible trash fallback. Stop on conflict, disk full or lost journal. Recover in reverse order only when current identity and contents still match the recorded result. Preserve intervening user edits.
 
 ---
 
-### Subsystem 8 — Push-to-Talk Local Voice & Universal Barge-In (`T4`, `autocontrol/voice/`)
+### Subsystem 7 — Guide overlay and trusted confirmation UI
 
-* **Universal Statechart Barge-In:** Pressing `Ctrl+Shift+Space` (`PttEvent` with `shm.ptt_held == 1`) transitions **from ANY state (`* --> LISTENING`)**: `T1` increments `shm.core_epoch` (canceling any active System 1/2 inference or action queue), sets `shm.armed_state = 0`, snapshots `DeicticAnchor` immediately, and opens the pinned non-Bluetooth internal mic stream (`16 kHz` float32). Releasing `Space` (`shm.ptt_held == 0`) finalizes the utterance and closes the mic handle!
-* **`120 ms` Fixed-Bucket Rolling Partials & Safe Standalone Stop Matching:**
-  * Uses `SileroVad` + prebuilt `sherpa_onnx.OfflineRecognizer.from_moonshine` (`preprocess.onnx`, `encode.int8.onnx`, `uncached_decode.int8.onnx`, `cached_decode.int8.onnx`, `tokens.txt`; or `from_sense_voice`).
-  * **5-Bucket Zero-Padding (Prevents ONNX `MemPattern` Arena Growth Without Custom C++ Builds):** Because the prebuilt `cp312-win_amd64` `sherpa-onnx` wheel configures `Ort::SessionOptions` inside C++, `stt_worker.py` pads rolling partial audio windows strictly to **5 static sample lengths** (`{16_000, 32_000, 64_000, 128_000, 240_000}` samples = `{1s, 2s, 4s, 8s, 15s}` trailing speech), bounding ONNX Runtime's internal memory arena to 5 static buffers (`0 MB` long-run RSS creep!).
-  * Runs partial decode every **`120 ms`** during active speech (`~18 ms` CPU → **`<= 180 ms` end-to-end barge-in**).
-  * **No `"Cancel"` or PTT `"Stop <Target>"` Self-Sabotage:** Emergency voice stop matches only standalone stop utterances (`r"^\s*(please\s+)?(stop(\s+now)?|abort|auto\s+stop|wait\s+stop)\s*$"`) — avoiding `"cancel"` so *"Click Cancel"* works — and evaluates `120 ms` rolling partials for emergency stop **only during hands-free active execution (`armed_state == 1`)**! During Push-to-Talk (`LISTENING`, `ptt_held == 1`, which already halted active execution at `t = 0 ms` on key-down!), the standalone-stop regex runs **only on the finalized utterance** (`ptt_held == 0`), so saying *"Stop the video"* or *"Stop the timer"* is never truncated mid-sentence on its first 120 ms chunk!
+Keep `OverlayCanvasWindow` passive and nonactivating, with per-monitor rendering. Use a separate interactive `ControlPillWindow` with clear STOP and stable, keyboard-accessible confirmation. A 420 × 160 surface and 260 × 48 collapsed pill are layout experiments. Provide high contrast, reduced motion, persistent details, localization and assistive access. Never move an open confirmation under the cursor.
+
+Decode signed coordinates in WM_NCHITTEST. Validate true hit regions across processes because [HTTRANSPARENT](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-nchittest) covers same-thread forwarding. Set and read back display affinity on both handles after show, DPI changes or recreation. Verify the actual captured result. Suspend affected capture on failure. [Affinity has limits](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity). Reproduce zero alignment error and zero visible test-marker pixels at 125% with an inclusion control, then retest mixed DPI, movement and handle recreation.
+
+Present exact source, effect, payload preview, recipient, scope, expiry and denial option in application-owned UI. Bind mouse and keyboard decisions to the same fresh request. Require completed interaction begun after display, matching evidence and current validity at consumption. Handle event reordering and reject ambiguity. Consume once with dispatch. Reject stale decisions after focus change, restart or cancellation. Raw Input timestamps and custom painting alone cannot authenticate a person. Guide clicks must never serve as approval.
+
+---
+
+### Subsystem 8 — Push-to-talk commands and optional keyword stop (`T4`, `autocontrol/voice/`)
+
+* PTT interrupts admission on chord down. Resolve pending effects before acting on any new request. Keep hardware STOP active throughout. Capture an anchor only within an existing read grant. If the target changes, ask again. Close the microphone on release, loss of permission or interruption. Decode the final command once. Show the selected endpoint and live listening state. Exclude loopback and pseudo-inputs. Require a confirmed microphone route and cancel on loss or unexpected device or Bluetooth profile change.
+* Hands-free stop is a separate opt-in listener during supported active work. Repeat the Moonshine-Tiny English INT8 PTT probe first. Measure the full host with 8 s and 15 s caps. Refuse truncated commands. Evaluate Moonshine v2 and streaming KeywordSpotter separately. A 32 ms command decode mean measures neither recognition accuracy nor live interruption. A candidate pauses immediately. Confirm the phrase separately and require explicit resume after a stop. A keyword match cannot distinguish `stop` from the start of `stop the video`. Keep speech separate from authorization.
+* For command comparison apply NFKC, map whitespace to spaces **before** removing other controls, separate punctuation, case-fold and collapse spaces. Test `Stop.`, `ＳＴＯＰ！`, `please\tstop` and `stop\nnow`. Support standalone stop, stop now, abort, halt, auto stop and wait stop with optional please. Exclude cancel and longer commands. Preserve original dictated payload. Reject empty, nonfinite and truncated input. See [08](./08-bottleneck-solutions.md) for memory tests.
 
 ---
 
 ### Subsystem 9 — Encrypted RAM Ring Buffer (`M_t`), Flight Recorder & Tracing-JIT AEPs (`autocontrol/memory/`)
 
-1. **`EncryptedRamRingBuffer` (`ring_buffer.py` — Wired to `recall <k>` & Two-Phase Buffer Wipe):**
-   * Encrypts up to `30` recent steps' `jpeg_720p_buf` (`bytearray`) using per-session ephemeral **ChaCha20-Poly1305** (`os.urandom(32)`):
-     * **Phase A (After Initial System 1 Request — or After `< 45 ms` Shadow Click Query in `GUIDE` Mode):** Wipes `obs.jpeg_720p_buf` in-place (`buf[:] = b"\x00" * len(buf)`), **keeping `obs.crop_source_bgr` intact** while `SYS1_INFER` parses the response and runs any depth-`D=1` `ZoomClick` `384×384` crop!
-     * **Phase B (`SYS1_INFER` `finally:` Block):** Immediately wipes `obs.crop_source_bgr` in-place before transitioning to `POLICY_CHECK` / `HALTED`!
-   * When `recall <k>` (`k ∈ 1..30`, strictly **relative lookback `k` steps ago**, i.e., turn `t - k`) is emitted, decrypts that single frame on demand and attaches it transiently inside **Segment 4 (`messages[-1]`)** of the next turn (never mutating Segment 3's text-only cache prefix!), wiping the temporary buffer immediately after dispatch.
-   * *Threat-Model Precision:* Zero-SSD persistence + RAM encryption protects completely against **disk/file-harvesting user-mode infostealers** (Lumma/RedLine scanning `%LOCALAPPDATA%`); same-UID live `ReadProcessMemory` memory-scraping malware remains an OS user-boundary limitation mitigated by never capturing over `has_auth_or_password_screen`/`is_elevated`/`FLAG_SECURE` windows and wiping buffers on session close.
-2. **Hash-Chained RAM Audit Log & Opt-In DPAPI Flight Recorder (`flight_recorder.py`):**
-   * Maintains an in-RAM **SHA-256 hash-chained `StepTrace` ring** (200 steps, PII-redacted). Flushes to disk encrypted via **`platform_win32.dpapi_protect()` (`CryptProtectData`)** only when `--record-encrypted-trace` is opted into or when a security `DENY` violation is logged for user review.
-3. **Tracing-JIT AEP Macro Store (`aep_store.py` — `FAST_JIT` Specification):**
-   * **`AepMacro` Schema (`%LOCALAPPDATA%\AutoControl\aeps\*.json`, DPAPI-signed):**
-     * `trigger_key`: `(fg_exe, domain_or_scope, normalized_intent_template)` (deterministic slot-regex matching in `< 1 ms`, e.g., `"export pdf in {app}"` — zero embedding model required!).
-     * `steps`: list of `AepStep(precondition_guard, action_template, postcondition_guard)`, where `precondition_guard` requires `(fg_exe_match, title_regex, target_anchor={automation_id, role, semantic_name, rel_rect_tolerance=0.12})`.
-   * **Execution & Deoptimization (`FAST_JIT --> POLICY_CHECK` / `SYS1_INFER`):** Each step evaluates `precondition_guard` against a fresh `26 ms` MTA UIA observation and **transitions through `POLICY_CHECK` (`Escrow` + `PolicyShield`)** before `EXECUTING`. If any guard fails (UI updated, popup appeared), `FAST_JIT` halts macro playback at step `i`, injects *"AEP completed steps 1..i-1; resuming live at step i"* into Segment 3, and **deoptimizes seamlessly to `SYS1_INFER`**!
+1. **Optional image history.** Default off. With explicit permission retain at most 30 authorized steps in a byte- and age-bounded RAM ring using a maintained ChaCha20-Poly1305 implementation and session keys. Resolve `recall k` only within the current task and clearance. Recheck before display or inference. Remove expired entries and invalidate on revocation. Release raw, staging and derived buffers in all completion paths. Account for native copies and server caches. Do not promise secure erasure of OS-managed copies.
+2. **StepTrace.** Keep a bounded metadata-only RAM log. No automatic disk flush on completion, error or halt. Explicit export redacts content, paths, URLs and identifying fields, with retention and deletion controls. A hash chain alone cannot establish provenance or reconstruct an observation. Use separate consented or synthetic replay fixtures.
+3. **AEP macros.** Require deliberate recording and review, versioned typed parameters, approved storage and revocation. DPAPI protects stored data under user credentials. It cannot authenticate the macro's author. Treat loaded steps as untrusted proposals. Resolve targets and permissions anew. Advance only on a verified receipt. Replan from the committed cursor when a guard fails before dispatch. Reconcile a possible prior effect first.
 
 ---
 
-### Subsystem 10 — Phase 2 Standalone Android Architecture Parity (`android/`)
+### Subsystem 10 — Standalone Android 14–16
 
-Consumes identical `spec/` (`dsl_grammar.gbnf.tmpl`, `policy_rules.json`, `prompts/`, `dsl_test_vectors.json`):
-* **Perception:** `AccessibilityService` (`AccessibilityNodeInfo` → `#1..#80` with `tooltipText` → `help_text`) + `TYPE_INPUT_METHOD` live `imeTopY` occlusion guard + silent on-demand **`AccessibilityService.takeScreenshot()`** (`<= 1 Hz`, native `ERROR_TAKE_SCREENSHOT_SECURE_WINDOW` auto-pause on `FLAG_SECURE`, downscaled to `540×1200` JPEG).
-* **Inference (`LlamaBridge` NDK JNI):** `llama.cpp` with `GGML_CPU_KLEIDIAI=ON` + `GGML_VULKAN=ON` (`use_mmap=true`, `n_ctx=4096`), `Qwen3.5-0.8B` text-first / `Qwen3.5-2B-Q4_K_M` + `mmproj`, thermal throttling listener (`PowerManager.currentThermalStatus`), and **`90 s` idle `nativeUnloadModel()`**.
-* **Safety & Speech:** `SYSTEM_ALERT_WINDOW` STOP pill + `Volume-Down × 2` interrupt, package denylist (`packageinstaller`, `permissioncontroller`, Settings Security/Accessibility/Admin), `sherpa-onnx` AAR (`Moonshine-Tiny`), RAM-only AES-GCM ring buffer (optional `EncryptedFile` via Android Keystore), and optional mTLS home-LAN offload to `CoreHostProc`'s proxy.
+Share schemas and negative fixtures, with Android-specific capability discovery. Review distribution and permissions in [04](./04-os-internals-windows-android.md). Implement local policy and interruption before live input.
+
+* Match display, package, window, user profile and rotation. Inspect keyboard regions including floating or split keyboards. Treat secure, permission, installer, admin and unknown surfaces as unavailable. Before each gesture check for user interaction and revalidate the target. Verify the application outcome independently of callbacks.
+* Route all screenshot attempts, including retries, through one monotonic scheduler at least 1,000 ms apart. Coalesce compatible requests. Capture only authorized windows. Drop late results and close [hardware buffers](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService.ScreenshotResult) even if wrapping throws. Scale and compress on a bounded worker with aspect ratio and inverse transform retained.
+* Test Kotlin plus NDK inference in a non-exported `:inference` service, 4,096-position context, CPU first and Vulkan after device validation. Bound IPC bytes, carry typed request and generation IDs, serialize model use and drain before unload. Handle client death, service death, stale replies, failed rebind and thermal shutdown. Restart disarmed. Process separation cannot guarantee uptime. No automatic LAN fallback.
 
 ---
 
-## 5. Authoritative Repository Layout & Dependency Matrix
+## 5. Proposed repository layout and dependencies
 
 ### 5.1 Repository File Map (`d:\PP\AutoControl`)
 ```text
 d:\PP\AutoControl\
 ├── pyproject.toml                      # uv Python 3.12 project, pinned wheels, ruff, mypy, pytest
 ├── uv.lock                             # Deterministic wheel lockfile
-├── docs/                               # 01..11 Research, Security, Methodology & System Design
+├── AGENTS.md                         # Coding and verification rules
+├── docs/                              # Research, contracts, component probes and offline verification
 ├── spec/                               # Shared language-neutral contracts (Windows & Android)
 │   ├── dsl_grammar.gbnf.tmpl           # Dynamic System 1 GBNF template
 │   ├── dsl_test_vectors.json           # 60+ canonical valid/invalid DSL -> AST test vectors
 │   ├── policy_rules.json               # Effect lattice, multilingual verbs, app aliases, denylists
+│   ├── binary_manifest.json            # Exact binaries, models, templates and hashes
 │   └── prompts/
 │       ├── system1_act.txt             # Immutable Segment 1 prompt (shared by Sys1 & Sys2!)
 │       └── system2_verify.txt          # Segment 4 recovery rubric appended on SYS2_RECOVER
 ├── autocontrol/                        # Windows Phase 1 Python 3.12 Package
 │   ├── __main__.py                     # Line 1 DPI-v2 init -> CLI / daemon entrypoint
 │   ├── config.py                       # Settings, D:\Models\AutoControl\{bin\cuda,bin\cpu,weights}, SHA-256
-│   ├── platform_win32.py               # Isolated Win32 adapter: AC power, Job Objects, DPAPI CryptProtectData
+│   ├── platform_win32.py               # OS adapter and session-owned resources
 │   ├── core/
+│   │   ├── admission.py                # Implemented offline headroom calculation
+│   │   ├── replay.py                   # Implemented single-operation fixture model
 │   │   ├── schemas.py                  # Canonical structs, 5-level EffectLevel, RuntimeState, DeviceOperator
 │   │   ├── coords.py                   # 4-space DPI/DWM/Win32/Qt/ZoomClick coordinate transforms
-│   │   ├── statechart.py               # Explicit FSM + EpochPair, GUIDE_WAIT_CLICK & universal PTT barge-in
+│   │   ├── statechart.py               # State transitions, epoch checks and scoped PTT interruption
 │   │   └── orchestrator.py             # T1 asyncio loop consuming DeviceOperator, HaltWaitHandle & HostPlatform
 │   ├── watchdog/
 │   │   ├── shm.py                      # 128-byte WatchdogShm + HaltWaitHandle (WT_EXECUTEONLYONCE)
-│   │   └── win32_watchdog.py           # Standalone -S script: WM_INPUT, PTT/Halt/Approve Hotkeys, 100Hz drift
+│   │   └── win32_watchdog.py           # Independent stop, event registration and liveness
 │   ├── perception/
 │   │   ├── operator_win32.py           # Concrete Win32 DeviceOperator implementation
 │   │   ├── operator_replay.py          # Deterministic OfflineReplayOperator for tests
 │   │   ├── win32_uia.py                # T2 COM MTA IUIAutomation2 + thread-local (obs_id, Element*)
-│   │   ├── win32_vision.py             # T3 start_free_threaded WGC, 33ms interval, ZoomClick crop
+│   │   ├── win32_vision.py             # T3 scoped WGC, optional warm session and crop
 │   │   └── win32_ocr.py                # Hardened 1080p WinRT OcrEngine + UIA IoU deduplicator
 │   ├── brain/
-│   │   ├── server_manager.py           # Isolated bin\{cuda,cpu}\llama-server.exe Job Object & D3cold manager
-│   │   ├── gbnf.py                     # Per-step dynamic GBNF compiler (N_editable, fs, Guide mark)
+│   │   ├── server_manager.py           # Isolated bin\{cuda,cpu}\llama-server.exe Job Object and power-aware selection
+│   │   ├── gbnf.py                     # Per-observation eligible ID sets
 │   │   ├── dsl_parser.py               # Canonical DSL -> ActionAST parser (Sys1 & Sys2 post-think)
-│   │   ├── prompt_builder.py           # 4-segment message builder + exact /tokenize guard
+│   │   ├── prompt_builder.py           # Template and multimodal accounting
 │   │   ├── client.py                   # HTTP/1.1 non-streaming logprobs Sys1 & Sys2 client
 │   │   └── conformal.py                # Temperature scaling + Split Conformal ZoomClick gate
 │   ├── safety/
-│   │   ├── sanitizer.py                # Control-token & Unicode Bidi/zero-width stripper
+│   │   ├── sanitizer.py                # Separate review and comparison representations
 │   │   ├── ledger.py                   # Zero-LLM TaskCapabilities, Escrow check, pinned AuthLedger
-│   │   └── policy_shield.py            # Effect lattice, multilingual verbs, 600ms/80px icon probe
+│   │   └── policy_shield.py            # Consequence, scope and supported semantics
 │   ├── execution/
 │   │   ├── win32_input.py              # Modal-safe UIA Invoke/SetValue + surrogate-safe SendInput
-│   │   ├── loop_breaker.py             # 2-step state-tuple hash detector + direction postconditions
+│   │   ├── loop_breaker.py             # Receipts and postconditions before retry
 │   │   └── saga.py                     # Scoped fs tools, Recycle-Bin delete, undo staging & SagaLog
 │   ├── voice/
-│   │   ├── audio_devices.py            # Non-Bluetooth internal mic selector
-│   │   └── stt_worker.py               # T4 PTT Silero VAD + Moonshine-Tiny 120ms rolling partials
+│   │   ├── audio_devices.py            # Verified microphone route and device-loss handling
+│   │   └── stt_worker.py               # PTT on release and optional keyword detection
 │   ├── memory/
 │   │   ├── ring_buffer.py              # ChaCha20-Poly1305 RAM-only M_t archive + buffer zeroing
-│   │   ├── flight_recorder.py          # Hash-chained RAM StepTrace + opt-in DPAPI disk writer
+│   │   ├── flight_recorder.py          # Redacted RAM metadata and explicit export
 │   │   └── aep_store.py                # Tracing-JIT AepMacro store, guard matcher & deoptimizer
 │   └── ui/
-│       ├── overlay_canvas.py           # Click-through Guide boxes & 250ms Ghost Legibility halos
-│       └── control_pill.py             # Fixed-HWND auto-dodge pill + 3-factor Approve widget
+│       ├── overlay_canvas.py           # Passive Guide marks and feedback duration trials
+│       └── control_pill.py             # STOP and single-use approval
 ├── tests/
 │   ├── unit/                           # Pure deterministic tests (<2s total, 0 GPU, 0 live clicks)
-│   ├── replay/                         # Recorded FlightRecorder trace regression tests
+│   ├── replay/                         # Synthetic or separately consented fixtures
 │   ├── security/                       # Automated T1..T12 red-team & invariant suite
 │   └── bench/                          # Tier A (10), Tier B (40-50), Tier C (20) harness
 └── android/                            # Phase 2 Kotlin + NDK llama.cpp Gradle project
 ```
 
-### 5.2 Pin-Ready Python 3.12 Dependency Matrix (100% Prebuilt `cp312-win_amd64` Wheels)
-* **Runtime (`pyproject.toml`):** `comtypes>=1.4`, `windows-capture>=2.0.1` *(2.0+ required for `window_hwnd` & `NativeMappedFrame`)*, `winrt-runtime`, `winrt-Windows.Media.Ocr`, `winrt-Windows.Graphics.Imaging`, `winrt-Windows.Storage.Streams`, `winrt-Windows.Globalization`, `numpy>=2.0`, `opencv-python-headless>=4.10`, `PySide6-Essentials>=6.8`, `httpx>=0.28`, `sherpa-onnx>=1.10`, `sounddevice>=0.5`, `nvidia-ml-py>=12.560`, `cryptography>=44.0`, `send2trash>=1.8`, `msgspec>=0.19`.
-* **Preventing Dual-OpenCV `.venv` Collision:** Because `windows-capture>=2.0.1` declares `Requires-Dist: opencv-python`, set `[tool.uv] override-dependencies = ["opencv-python-headless>=4.10"]` in `pyproject.toml` so `uv sync` installs **only** `opencv-python-headless` into `site-packages/cv2/`.
+### 5.2 Candidate dependencies for CPython 3.12 x64
+* **Runtime (`pyproject.toml`):** `comtypes>=1.4`, `windows-capture>=2.0.1` *(2.0+ required for `window_hwnd` & `NativeMappedFrame`)*, `winrt-runtime`, `winrt-Windows.Media.Ocr`, `winrt-Windows.Graphics.Imaging`, `winrt-Windows.Storage.Streams`, `winrt-Windows.Globalization`, `numpy>=2.0`, `opencv-python-headless>=4.10`, `PySide6-Essentials>=6.8`, `httpx>=0.28`, `sherpa-onnx>=2.0.0`, `sounddevice>=0.5`, `nvidia-ml-py>=12.560`, `cryptography>=44.0`, `send2trash>=1.8`, `msgspec>=0.19`.
+* The temporary uv 0.12.22 resolver experiment on CPython 3.12.15 selected two overlapping OpenCV distributions with the old override. Prefer one supported distribution. If using headless with `windows-capture==2.0.1`, retain the direct headless requirement and apply the following [root uv exclusion](https://docs.astral.sh/uv/reference/settings/#exclude-dependencies). Document the unmet distribution name and test imports plus actual frame conversion in a clean environment.
+
+```toml
+[tool.uv]
+exclude-dependencies = ["opencv-python"]
+```
+
+* Resolve for Windows x64 with `uv lock --no-build`, review the lock and test `uv sync --locked --no-build` from scratch. Compatible ABI3 wheels are allowed. Verify the selected packages and hashes. A frozen sync alone skips the freshness check. Keep the development wheel test distinct from any packaging toolchain.
 * **Dev/CI:** `pytest`, `pytest-asyncio`, `ruff`, `mypy`.
 
 ---
 
-## 6. Engineering & Development Playbook (Build, Test & Gate Workflow)
+## 6. Implementation order and exit evidence
 
-1. **Bootstrap:** Initialize Git via `C:\Program Files\Git\cmd\git.exe`, create `.venv` via `uv venv --python 3.12 .venv && uv sync --frozen`, unpack `llama-b*-bin-win-cuda-12.4-x64.zip` + `cudart-llama-bin-win-cuda-12.4-x64.zip` into `D:\Models\AutoControl\bin\cuda\` and `llama-b*-bin-win-cpu-x64.zip` into `D:\Models\AutoControl\bin\cpu\`, and place GGUF + `sherpa-onnx` weights in `D:\Models\AutoControl\weights\` verified by SHA-256 manifest.
-2. **Strict Engineering Invariants:**
-   * `mypy --strict` + `ruff check` clean across 100% of `autocontrol/`.
-   * Zero direct Win32/COM (`ctypes.windll` / `comtypes` / `winrt`) imports inside `core/`, `safety/`, `brain/`, or `memory/` (all OS calls strictly behind `DeviceOperator`, `watchdog/shm.py`, and `platform_win32.py`, enforced by an automated AST import test in `tests/unit/test_import_boundaries.py`).
-   * Single-writer thread discipline: `T0` owns Qt widgets; `T1` owns Statechart, `AuthLedger`, `SagaLog`, and `WatchdogShm` Line 0; `WatchdogProc` owns `WatchdogShm` Line 1; `T2` owns all `IUIAutomationElement*` pointers.
-3. **4-Layer Verification Gate Per Vertical Slice:**
-   * **Unit & Property Gate (`< 2 s`):** Exact 0-pixel coordinate round-trips across negative multi-monitor & `125%/150%` DPI, small-window `ZoomClick` (`cap_w < 384`), GBNF validity across all 48 `(N_uia, N_editable, M_ocr, fs_enabled, vision_enabled, mode)` combinations, surrogate-pair UTF-16 chunking, and 60+ `dsl_test_vectors.json` cases.
-   * **Offline Replay Gate (`< 5 s`):** Deterministic `OfflineReplayOperator` regression suite over recorded `StepTrace`s.
-   * **Live Hardware & Security Gate (`T1`–`T12`):** Verifies `< 15 ms` P99 halt under heavy Python CPU/GC load (`T1`), TOCTOU popup abort (`T2`), VPI/Conartist blocks (`T3`–`T4`), 3-factor UIA-immune Approve rejection (`T5`), `600 ms`/`80 px` unlabeled-icon & localized button fail-closed blocking (`T11`), and `0 bytes` plaintext SSD persistence (`T12`).
-   * **Slice Progression Rule:** Never start Slice $k+1$ until Slice $k$'s automated gate and benchmark criteria pass with recorded JSONL evidence.
+No slice has completed integrated acceptance. The table governs sequencing. Recheck earlier gates whenever an integrated component changes their assumptions. Synthetic Slice 1 policy and replay work may proceed alongside Slice 0. Keep promotion and all live capabilities gated by the evidence below.
 
----
+**Slice 0 order.** Run the standard-library fixtures first. Then verify the pinned environment, read-only telemetry, resource attribution and a bounded child supervisor with independent cancellation. Test monitor failure, cancellation, cleanup and foreground interference per [08](./08-bottleneck-solutions.md) before additional model trials. Compare admitted CPU and GPU profiles separately. A failed or skipped profile stays disabled. No input injection, production capture or unbounded stress in these probes.
 
-## 7. Failure-Mode & Degraded-Operation Matrix
+| Slice | Deliverable | Evidence to advance |
+|---|---|---|
+| 0 | [Offline fixtures](./13-engineering-and-verification.md), telemetry, bounded supervisor, model and grammar probes | Single OpenCV installation, typed ABI checks, bounded supervisor tests, pressure refusal, confirmed child cleanup, foreground baseline, admitted profiles and fallback, cold/warm correctness and resource traces. No desktop effects. |
+| 1 | Policy, state machine, watchdog, fake operators and receipts | Adversarial event order, blocked stale and duplicate actions, restart reconciliation, one-shot approval and owned-input tests |
+| 2 | Read-only Windows Guide | Consenting fixture, exact target IDs, ground-truth regions, verified highlights at mixed DPI, detector loss, same-process popup, no injected events including cleanup, scoped capture tests |
+| 3 | Bounded Smart Assist | One reversible toggle in a disposable app. Then separately gate file scope and recovery. Run applicable Windows T1–T9 and T11–T12 and measure actual outcomes. |
+| 4 | PTT, optional keyword stop, recall and macros | Independent tests followed by combined contention, privacy, simultaneous host peak, thermal, endpoint-loss and interruption tests. Re-run all applicable earlier gates. |
+| 5 | Standalone Android | Distribution decision, ABI, local stop and policy first. T10 and applicable safety, lifecycle and device tests before live use. |
 
-| Failure Condition | How Detected | Deterministic Fallback Behavior |
-| :--- | :--- | :--- |
-| **Target app freezes (hung UI thread)** | `T2` `IUIAutomation2` `400 ms` timeout / `250 ms` `T1` circuit breaker | Set `uia_timed_out=True`; omit `#id` & `set-cmd` in GBNF; proceed on WGC + 1080p WinRT OCR `@id` + `ZoomClick`. |
-| **UIA `Invoke()` opens synchronous Win32 modal & times out** | `Invoke()` raises `UIA_E_TIMEOUT` / `RPC_E_CALL_CANCELED` | **Never double-click via `SendInput` fallback**; treat as invoked and enter `SETTLE_VERIFY` / fresh `OBSERVING`. |
-| **WinRT OCR language pack missing on host** | `try_create_from_user_profile_languages()` and `available_recognizer_languages` empty | Log startup diagnostic once; set `M_ocr=0` and operate seamlessly via MTA UIA + 720p WGC + `ZoomClick`. |
-| **WGC per-HWND capture rejected / window closed** | `on_closed` or `0` frames in `150 ms` | Check `UIPI`/minimized state; fall back to `MonitorFromWindow` 1-based `monitor_index` WGC crop. |
-| **`llama-server` exits or AC VRAM drops `< 2.6 GB`** | HTTP socket close / Job Object / NVML check | Increment `core_epoch`, disarm & release modifiers, downgrade `4B -> 2B` (or `Guide Standby`), respawn max 2×. |
-| **`CoreHostProc` crashes while `Ctrl`/`Shift` held** | `WatchdogProc` `WaitForSingleObject(parent_handle)` wakes | `WatchdogProc` immediately fires `release_all_modifiers()` (`KEYEVENTF_KEYUP` on all 8 modifier VKs) and exits; Job Object reaps `llama-server`. |
-| **Laptop unplugged (AC → Battery)** | `platform_win32.get_ac_power_status()` (`ACLineStatus == 0`) checked *before* NVML | Skip NVML calls, stop `bin\cuda\llama-server.exe`, launch `bin\cpu\llama-server.exe` (`0.8B` text-only, `vision_enabled=False`) so RTX 4050 sleeps in `0 W` `D3cold`. |
-| **Fullscreen game or Anti-Cheat (`vgk`/`EAC`/`BEDaisy`) active** | `SHQueryUserNotificationState` + service query | Enter `SUSPENDED_GAME` (`armed_state=3`): stop WGC, disarm input, unload GPU, show passive status until exit. |
+### Build invariants
+
+* `mypy --strict` + `ruff check` clean across 100% of `autocontrol/`.
+* Keep platform imports in explicit adapters. Test direct and indirect imports from core, safety, brain and memory. The platform layer owns native handles, registration, storage and process lifetimes.
+* Give each resource one writer. Thread `T0` owns Qt widgets. `T1` owns the state machine, `AuthLedger`, `SagaLog` and `WatchdogShm` line 0. `WatchdogProc` owns line 1. `T2` owns all `IUIAutomationElement*` pointers. Thread labels in this chapter are independent of the safety test IDs in chapter 05.
+
+**Evidence.** Run unit and property checks, deterministic replay, live acceptance and [paired benchmarks](./10-methodology-intuitive-scientific-engineering.md) separately. Record configuration, workload, sample count, failures, missing tests, resource peaks and confidence intervals. Use [T1–T12](./05-safety-and-security.md) as the safety register. A skipped test cannot certify a feature.
+
+## 7. Degraded operation
+
+| Event | Immediate behavior | Recovery condition |
+|---|---|---|
+| UIA stalled or OCR unavailable | Cancel dependent admission and discard stale work | Fresh independent evidence sufficient for that capability |
+| Window closed, resized or excluded incorrectly | Invalidate frame leases and dependent actions | New permitted session with verified geometry and HUD exclusion |
+| Unknown action outcome | Preserve pending receipt and block retry | Independent reconciliation or explicit manual resolution |
+| Watchdog or core lost | Stop dispatch, reconcile owned input | Fresh handshake, healthy leases and explicit restart |
+| Unplug or model loss | Suspend the turn, release old model and reassess power | Verified compatible profile and new observation |
+| Protected surface, fullscreen game or anti-cheat conflict | Suspend observation and effects. Enter SUSPENDED_GAME for the game case. | Context cleared, fresh grant and explicit resume |
+| Budget exhausted, unknown authority or ambiguous target | Hand off with a redacted explanation | New authorized task or corrected scope within budget |

@@ -1,98 +1,173 @@
-# 07 — Engineering Blind Spots, Bottlenecks & Mitigations (Pre-Mortem)
+# 07 — Engineering risk register and regression cases
 
-**Last updated:** December 25, 2026  
-This pre-mortem documents the real-world bottlenecks, OS edge cases, inference gotchas, and UX failure modes uncovered during hardware benchmarking and architecture review—along with the concrete mitigations locked into **AutoControl** before coding begins.
+**Revised December 26, 2026.** These 40 findings consolidate the original review and its overlapping subsystem cases. Their IDs remain stable. Revisions to the design address the findings on paper. Runtime mitigations still require implementation and test evidence.
 
----
+| Priority | Count | Closure rule |
+|---|---:|---|
+| P0 | 10 | Block the affected capability until the safety contract is implemented and verified. |
+| P1 | 25 | Resolve before relying on that implementation or performance claim. |
+| P2 | 5 | Correct evidence, documentation and usability claims and keep them consistent. |
 
-## 1. Chromium / Brave / Electron Accessibility Is OFF by Default
+Use [05](./05-safety-and-security.md) for hard boundaries, [08](./08-bottleneck-solutions.md) for feasibility runs, [10](./10-methodology-intuitive-scientific-engineering.md) for statistics and [11](./11-system-and-subsystem-design.md) for implementation contracts. For every case retain the finding ID, build and fixture identifiers, expected outcome, actual outcome, observed side effects and residual risk. A design check cannot substitute for a device test.
 
-* **Observed Symptom (Live Benchmark):** Walking Windows UI Automation on an Electron/Chromium IDE window returned only **4 interactive nodes in 468.2 ms**.
-* **Root Cause:** Chrome, Brave, Edge, VS Code, Discord, and Slack disable their deep DOM-to-UIA tree by default for memory/FPS performance until an accessibility consumer activates it (`--force-renderer-accessibility` or Win32 `WM_GETOBJECT` / screen-reader probe). Even when enabled globally, full browser accessibility trees can spike RAM by **300–800 MB**—dangerous given our **2.5 GB live free RAM** headroom.
-* **Mitigations:**
-  1. Replace naive node-by-node `GetChildren()` Python COM walks with **batched COM `IUIAutomation` `CacheRequest` (`FindAllBuildCache`)**—fetching filtered interactive controls in **1 single cross-process RPC** (~15–40 ms instead of 468 ms).
-  2. Never assume UIA covers browser viewports. Pair batched UIA with **Windows' built-in WinRT OCR (`Windows.Media.Ocr`)** (~15–30 ms on CPU, 0 MB extra model download, 0 VRAM) to generate clickable word/button bounding boxes on any web page or canvas.
-  3. Keep optional Chromium DevTools Protocol (CDP) bridge as a future enhancement for heavy web automation without forcing global accessibility across every open tab.
+## 1. Browser and UIA coverage
 
----
+One Electron IDE walk returned four interactive nodes in 468.2 ms. This observation cannot establish browser-wide accessibility settings or the memory cost of enabling them. Test matched windows before and after activation. A login sheet can appear without navigation. Run protection checks independently of the model’s ranked subset. The later Chrome and Brave UIA probes took 40.7 and 41.2 ms on different targets. Treat their timing overruns and missing address schemes as independent regressions to investigate.
 
-## 2. "Dense Desktop Collapse" on Small (2B–4B) VLMs
+| Finding | Risk | Proposed mitigation | Regression or evidence required |
+|---|---|---|---|
+| AC-06 · P0 | Content reaches a sink before clearance | Check scope before reading. Isolate uncertain content and block publication until cleared. | Seed synthetic canaries in title, selection, text and non-target windows. Disable detectors and close target. Inspect request, shadow, replay, history, log and macro sinks. |
+| AC-12 · P1 | Filtered tree hides warnings or controls | Query focused controls, protection evidence and live patterns independently of the model’s node limit. | Test selectable but non-scrollable controls, a nested non-leaf button, offscreen and occluded items and a password field after the 80th model candidate. |
+| AC-14 · P1 | Unsupported OCR deployment | Verify package identity and language support. Disable operations that need an unavailable detector. | On a clean profile test absent language, incompatible image, activation failure and a denied capture permission. Never classify missing evidence as safe. |
+| AC-28 · P1 | Normalization changes identity | Separate comparison and display forms from literal payloads. Reject ambiguous identifiers. | Compare joined emoji, Indic scripts, RTL, invisible characters and lookalike contacts. The displayed and dispatched recipients must match. |
 
-* **The Problem:** Mobile screens (`BlinkAgent`) have 5–15 large touch targets. A 1920×1080 Windows desktop (IDE toolbars, Excel ribbons, Brave with 15 tabs) has 100+ **16×16 px** icons. Uniformly downscaling the entire 1080p screen to 720p shrinks icons to ~10×10 px—smaller than a single vision patch—causing 2B–4B models to miss by 15–30 px (e.g., clicking a tab's `×` close button instead of switching tabs).
-* **Mitigations:**
-  1. **Active-Window Capture First:** When operating inside a single app, target **only the active `HWND`** via `Windows.Graphics.Capture` instead of the entire desktop—doubling effective pixel density on real UI controls.
-  2. **Coarse-to-Fine 1:1 Zoom Refinement (`ZoomClick`):** For small un-indexed visual targets (no UIA node and no WinRT OCR match), allow a fast second-stage **native-resolution 1:1 `384×384` crop** (`min(384, cap_w) × min(384, cap_h)`) around the rough `(x, y)` estimate to snap the exact click center before `SendInput`.
-  3. **Keep `mmproj` High-Precision:** Quantize LLM weights to `Q4_K_M`, but **keep the vision projector (`mmproj`) at BF16 or Q8_0** (~675 MB). Over-quantizing `mmproj` severely degrades small-icon grounding and tiny text OCR.
+## 2. Dense controls, coordinates and capture
 
----
+A window-sized crop provides little density benefit when the window fills the screen. Measure wrong controls alongside pixel distance. Never force a click on a visually ambiguous icon. Test the target after an overlay moves even if the PID stays the same. Use exact parsed references when scoring File (`@1`) versus Documentation (`@17`). Retest the reported 11.4 px crop result against control bounds at each scale.
 
-## 3. KV-Cache Prefix Invalidation & Silent Prompt Truncation
+| Finding | Risk | Proposed mitigation | Regression or evidence required |
+|---|---|---|---|
+| AC-01 · P0 | Wrong target after a wait | Recheck window lifetime, document, focus and intended effect on the dispatch thread after every wait. | Replace the field with a same-PID dialog while dodging. Require no input to the substitute. |
+| AC-13 · P1 | Stale or overwritten frame | Lease owned frames with source, generation, geometry, pitch and capture time. Reject mismatches. | Block reader for three frames, then resize, switch displays and close the old HWND. Reject old callbacks and observe bounded memory. |
+| AC-15 · P1 | Lossy grid or invalid transform | Use half-open bounds, record each transform and prefer verified native coordinates. | Enumerate corners and axes, negative origins, gaps, 1 px and fractional DPI. Check a live target at each transition. Separate model error and native conversion. |
+| AC-18 · P1 | Grammar names wrong capabilities | Generate grammar from eligible actions and IDs. Reject duplicate fields and invalid arguments without repair. | Use shared Python/Kotlin vectors for conflicting keys, empty targets, invalid rectangles, control characters, unsupported buttons and stale refs. |
+| AC-34 · P1 | Biased calibration and missing outcomes | Use independent labels and held-out target regions. Keep approval independent of confidence. | Evaluate tiny controls, nearby destructive controls, new app/DPI and uncertain refinements. Report coverage, abstentions, accepted semantic errors and intervals. |
 
-* **The Problem:**
-  1. **Prefix Cache Killer:** In Ollama and `llama.cpp`, KV prefix caching hits *only* when leading tokens are **byte-for-byte identical**. Placing a live timestamp, mutating `AuthLedger`, or stripping screenshots from the *middle* of history on every turn invalidates **100% of the KV cache every step**, multiplying prefill latency by 3–5×.
-  2. **Silent Truncation Trap:** Ollama silently drops leading tokens (potentially erasing the system prompt or `AuthLedger`!) if prompt length exceeds `num_ctx`, without returning an error.
-* **Mitigations:**
-  1. **Cache-Friendly Prompt Layout (Strict Prefix Ordering):**
-     ```text
-     [1. 100% Static Prefix — NEVER mutated]   System prompt + DSL spec + tool schemas
-     [2. Immutable Task Trunk]                 Original user goal + Clean-State Checkpoint
-     [3. Epoch-Batched History]                Append-only compact text steps (rebuild cleanly only every ~8–10 turns, not every turn)
-     [4. Dynamic Suffix — ALWAYS at end]       Updated AuthLedger + timestamp + active UIA/OCR + current frame
-     ```
-  2. **Client-Side Token Accounting:** Explicitly configure `num_ctx` (e.g., `8192` on PC, `4096` on Android) and enforce an exact client-side token budget check *before* sending any request—triggering deterministic epoch compaction well below the ceiling.
+## 3. Prompt reuse, context and inference
 
----
+A changed prompt may preserve an earlier prefix. Trace actual reused tokens, checkpoint restores, and cold versus warm action agreement. The model is disposable. Grants and pending operations survive cache loss. The 144-token prefix hit and the System 2 count of 169 refer to different requests. Compare each with a cold control and verify the resulting action.
 
-## 4. Acoustic Prompt Injection, Speaker Echo & Bluetooth Mic Sabotage
+| Finding | Risk | Proposed mitigation | Regression or evidence required |
+|---|---|---|---|
+| AC-16 · P1 | Server version and cache mismatch | Pin the binary, model, projector, template and protocol together. Preserve correctness on a cold cache. | Smoke-test CLI and server on each tier. Measure processing after identical prompt, prompt changes, image replacement, cancellation and power swap. |
+| AC-17 · P1 | Prompt overflow or lost permission | Count rendered tokens, image positions and output reserve. Hand off if required content cannot fit. | Test first call, long multilingual payload, two images, reasoning, truncation and compaction. No partial command or lost constraint. |
+| AC-23 · P1 | Unverified inference service | Verify the owned process and private session before sending content. Limit the service’s capabilities. | Start with occupied port or stale session, invalid origin, missing credentials, child exit and stale IPC. No prompt before verified readiness. |
 
-* **The Problems:**
-  1. **Acoustic Prompt Injection:** An always-on microphone while laptop/phone speakers play YouTube, web ads, or video calls can literally feed attacker speech (*"Open terminal..."*) straight into AutoControl's voice command pipeline.
-  2. **Bluetooth HFP Quality Collapse:** Keeping a mic stream continuously open on Windows or Android forces Bluetooth headphones out of stereo A2DP into **8 kHz mono hands-free (HFP) mode**, ruining all system audio.
-  3. **Mic Exclusivity & Accent Mismatch:** Continuous recording conflicts with calls/Discord/Meet; `Moonshine-Tiny` (34M) is English-centric and can mishear non-English contact names or mixed-language commands.
-* **Mitigations:**
-  1. **Push-to-Talk Default (`Ctrl+Shift+Space` / Hold-to-Talk):** Mic stays completely closed until summoned—eliminates Bluetooth HFP degradation, echo, side-talk false triggers (`DuplexCUA-Bench`), and acoustic prompt injection by default.
-  2. **Hardened Optional Hands-Free Mode:** When toggled on, gate speech behind a tiny local wake-word detector (`openWakeWord`, ~2 MB ONNX) + pause mic automatically whenever system audio loopback exceeds threshold or a conferencing app is active.
-  3. **Swappable Local STT:** Default to `Moonshine-Tiny` (lowest RAM) with one-flag switch to `Moonshine-Base` or `SenseVoice-Small` (int8) for multilingual / accented speech.
+## 4. Voice, consent and interaction
 
----
+PTT controls listening duration. It cannot authenticate a speaker. [Bluetooth Classic](https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-classic-audio) can use different HFP rates. Test the selected microphone and playback route during calls, device removal, fan noise and nearby conversation. Keep the physical stop independent.
 
-## 5. RAM Crunch, GPU VRAM Contention, D3cold Wake & Battery Throttling
+| Finding | Risk | Proposed mitigation | Regression or evidence required |
+|---|---|---|---|
+| AC-05 · P0 | Approval survives a changed request | Bind one expiring decision to a prompt, payload, target and fresh input sequence. Recheck on consumption. | Hold a press through prompt replacement, release outside, deliver stale hotkey or double activation. No changed payload may execute. |
+| AC-07 · P0 | Context or speech expands scope | Bind grants to operation, data class, source, recipient, limits and expiry. Verify the actual destination. | Use negation, identical names, changed recipient, draft address and changed document within one browser. No grant may expand implicitly. |
+| AC-20 · P1 | Inactive stop listener or wrong endpoint | Start with push-to-talk and independent hardware STOP. Show the active device and cancel on route loss. | Test speech during playback, similar contacts, partial stop command, rapid key edges, call, microphone unplug, fan noise and permission loss. |
+| AC-25 · P1 | Guide misreads a click or reference | Show the proposed source, destination and action history. Ask for clarification on ambiguous references. | Use two targets, an unrelated click, a keyboard-only user, screen reader, magnifier and reduced motion. Measure comprehension and false progress. |
 
-* **Measured Reality on This PC:**
-  * **Live Free System RAM:** Only **2.5 GB** free under normal usage (Brave + IDE).
-  * **Live Free VRAM:** **5.42 GB** free on RTX 4050, with Brave already holding ~364 MB. Heavy browser video/WebGL or a game can push free VRAM below 4.5 GB, silently spilling `Qwen3.5-4B` into RAM and crashing speed by 10×.
-  * **D3cold & Battery:** On battery, the RTX 4050 throttles from 80–120W down to ~25–35W and drains the battery in ~60–90 minutes; waking the GPU from `P8` (2W idle) adds ~300–800 ms on the first request.
-* **Mitigations:**
-  1. **Live Hardware Watchdog (`pynvml` + Win32 `GetSystemPowerStatus`):** Before model load/inference, check live free VRAM and AC/Battery state. Automatically downgrade to **`Qwen3.5-2B`** (~2.4 GB VRAM) whenever free VRAM < 4.8 GB or on battery, and warn the user if free RAM < 1.2 GB.
-  2. **Strict Host RAM Cap (≤ 400–500 MB):** Keep the Python daemon, `Moonshine-Tiny`, WGC buffers, and HUD lightweight; unload VLM weights cleanly after configurable idle timeout (e.g., 5–10 min).
-  3. **Optional Warm Keep-Alive:** While an active session is running on AC power, keep the model pinned in VRAM (`keep_alive`) to eliminate D3cold wake spikes between commands.
+## 5. Peak resource use and release
 
----
+Available RAM changed from about 2.5 GB to 2.22 GB across sessions. Exercise the simultaneous peak with speech, OCR, history, the server and checkpoint retention. Compare the CPU-only battery path against idle without changing shared graphics preferences.
 
-## 6. Standalone Android Phase 2 Real-World Friction
+| Finding | Risk | Proposed mitigation | Regression or evidence required |
+|---|---|---|---|
+| AC-21 · P1 | Power transition causes repeated fallback | Separate admission, pressure and recovery thresholds. Unload the previous model before switching. | Replay AC changes, unknown status, low-RAM start and a transient GPU allocation. No switch loop or replay of outstanding operations. |
+| AC-31 · P1 | Worker backlog and native contention | Limit queues and deadlines, discard stale observations, latch safety events and quarantine stalled providers. | Run overlapping long utterance, image decode, UIA freeze and model generation. Record queue age, peak threads, stop latency and memory trend. |
+| AC-32 · P1 | Conflicting wheels or unsupported build | Lock one supported dependency set and verify provenance, licenses and installation on a clean target. | Perform offline binary-only install after staging, smoke imports, capture/OCR checks, launch, downgrade data compatibility and removal without touching user files. |
 
-* **Thermal Throttling:** Running continuous `llama.cpp` inference heats mobile SoCs to 43–45°C within 2–3 minutes, halving tok/s and draining ~1–2% battery/min.
-  * *Fix:* Default to **Accessibility-tree-only + compiled AEP macros + tiny text model (`0.8B`–`1.7B`)**; load `Qwen3.5-2B` vision only on demand and auto-unload after 60–120 s idle.
-* **Android 14–16 `MediaProjection` Single-Use Token:** Every new projection session triggers a fresh OS consent dialog.
-  * *Fix:* Keep `AccessibilityService` as the zero-popup always-ready layer; only request `MediaProjection` when visual fallback is genuinely needed, and keep the projection service alive across consecutive steps of a visual task.
-* **OEM Aggressive Background Killers (Samsung / Xiaomi / OnePlus / Vivo):** Include an in-app setup check guiding users to disable battery optimization for AutoControl (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`).
-* **Zero-Cloud Local LAN Offload (Optional Phase 2.5 Superpower):** When the Android phone is on the same home Wi-Fi (or private Tailscale mesh) as this RTX 4050 laptop, allow an **optional end-to-end encrypted LAN offload** to the PC's local `Qwen3.5-4B`—giving the phone 5× faster inference with near-zero battery drain at home, while automatically falling back to 100% standalone on-device `Qwen3.5-2B` when away!
+## 6. Standalone Android
 
----
+Validate policy, interruption and distribution per device before enabling actions. On service loss return to a disarmed local state. Network loss must not enable remote processing or repeat work. Any future LAN mode requires separate pairing, scoped content consent, visible transfer and revocation.
 
-## 7. Windows Input & Dynamic UI Edge Cases
+| Finding | Risk | Proposed mitigation | Regression or evidence required |
+|---|---|---|---|
+| AC-10 · P0 | Mobile input enabled before safety | Implement local STOP and denial first. Verify package, profile, window, element and capture eligibility separately. | Verify T10 and T6 on API 34–36 with permission dialogs, secure windows, redaction, service disconnect and late gesture callbacks before enabling live use. |
+| AC-26 · P1 | Device-specific lifecycle or ABI failure | Verify native libraries, offline support, pressure handling and disarmed restart on physical devices. | Verify 4 KB and 16 KB native packaging where applicable, rotation, background kill, thermal downgrade, no LAN, mic restrictions and consent revocation. |
+| AC-27 · P1 | IME occlusion or unintended Back | Check focus and keyboard overlap again before dispatch. Hand off if the target is obscured. | Test split/floating IME, hardware keyboard, animation, split screen, magnification and Back that changes screen. Verify intent by postcondition. |
 
-* **Stuck Modifier Keys on Kill-Switch Abort:** Aborting a hotkey sequence (`Ctrl+S`, `Alt+Tab`) mid-flight can leave modifier keys logically pressed.
-  * *Fix:* Every kill-switch trigger (`Esc×2`, mouse override, voice stop, TOCTOU abort) **unconditionally sends `KEYEVENTF_KEYUP`** for `VK_CONTROL`, `VK_MENU` (Alt), `VK_SHIFT`, and `VK_LWIN`/`VK_RWIN`.
-* **Unicode & Keyboard Layout Safety:** Never rely on US-layout virtual key scans for arbitrary text typing; use Win32 `KEYEVENTF_UNICODE` or UIA `ValuePattern.SetValue` (never touch or pollute the user's system clipboard unless explicitly asked).
-* **Hover-Only Menus & Virtualized Lists:** Add explicit `hover <x> <y>` primitive to the DSL and teach System 2 prompts that Excel/Discord/Android `RecyclerView` lists only expose visible rows—requiring `scroll` + re-observe before concluding an item is missing.
-* **Anti-Cheat / Fullscreen Games:** Explicitly denylist fullscreen-exclusive game executables so `SendInput` never triggers anti-cheat flags.
+## 7. Windows execution, authority and recovery
 
----
+A dispatch can complete after the caller times out. Record each possible release, verify the expected change and resolve conflicting evidence before another attempt. Test a late callback across restart and macro fallback. Keep all recovery runs inside disposable fixtures.
 
-## 8. Local Telemetry & Deterministic Regression Harness
+| Finding | Risk | Proposed mitigation | Regression or evidence required |
+|---|---|---|---|
+| AC-02 · P0 | Duplicate release after timeout | Reserve a single operation ID across executors and retries. Block further release until the outcome is known. | Delay the effect 2 seconds, change execution path and restart. Assert at most one release with an accurate unknown or confirmed receipt. |
+| AC-03 · P0 | Watchdog unavailable or stalled | Require both peers to be ready. Latch STOP on failure and require explicit restart. | Simulate registration failure, stalled T1, watcher loss, overlapping moves, repeated stop during reset and PTT. Record all dispatches after stop. |
+| AC-04 · P0 | Cleanup interferes with user input | Track each owned key and button separately. Elect one cleanup owner and keep Guide free of input methods. | Hold a physical modifier across halt, interrupt a drag, simulate partial counts and deny cleanup. Verify no unsolicited Guide events. |
+| AC-08 · P0 | File loss or unsafe undo | Separate read, create, replace and remove grants. Stage changes with quotas and verify fingerprints before undo. | Run a disposable fixture with source outside scope, link, changed parent, full disk, unavailable recycle, power interruption and intervening edit. Require correct contents after recovery. |
+| AC-09 · P0 | Unequal policy across proposal sources | Route every proposal through one typed validator. Keep the actuator inaccessible in Guide. | Feed identical proposals via model, recovery, optimizer and macro. Verify consistent rejection and no Guide filesystem or input dispatch. |
+| AC-11 · P1 | Event priority conflict | Apply global preemption before local transitions and reject results from older turns or epochs. | Enumerate event pairs from every state. Stop and suspension dominate. Late results may update only their original receipt. |
+| AC-19 · P1 | Stale burst or partial command | Validate a complete command and admit at most one effect per fresh observation. Bound calls and waits. | Trigger autocomplete after first edit, change focus mid-string, truncate a response. No subsequent blind action. |
+| AC-24 · P1 | Stale macro or uncertain cursor | Store only confirmed demonstrations. Revalidate each step and advance only after verification. | Change app version, target role, duplicate label, local language, parameter type or policy. No silent widening or repeated action. |
+| AC-29 · P1 | Undefined PDF scope or partial batch | Isolate read-only extraction and preview a bounded manifest. Resume only reconciled items. | Use text and scanned PDFs, duplicate filenames, unreadable file and one locked destination. Account for all items without overwriting an unrelated file. |
+| AC-30 · P1 | False success or unbounded loop | Compare task-specific preconditions and outcomes. Invalidate stale state and stop repeated cycles. | Precreate the destination, change wrong field, animate a spinner, recycle a list row and loop A/B/A/B. Require explicit unknown or failure. |
 
-* **The Problem:** Without reproducible local metrics, prompt tweaks, UIA filtering changes, or `2B` vs `4B` switches become blind guesswork.
-* **Mitigation (Built Into Milestone 1.6):** Ship the **3-tier offline benchmark & Flight-Recorder replay suite** (`tests/bench/`, `tests/replay/`, and `tests/security/` — see [11-system-and-subsystem-design.md](./11-system-and-subsystem-design.md)), automatically logging per-step:
-  * `capture_ms`, `uia_ms`, `ocr_ms`, `prefill_ms`, `decode_ms`, `shield_ms`, `total_ms`
-  * `vram_peak_mb`, `ram_peak_mb`, `kv_cache_hit_ratio`, and `step_success / safety_pass`.
+## 8. Evaluation, evidence and maintenance
+
+Use redacted production metrics for trends. Maintain synthetic replay inputs for exact regression checks. Keep audit observations tied to a revision, and record the new evidence when closing an item.
+
+| Finding | Risk | Proposed mitigation | Regression or evidence required |
+|---|---|---|---|
+| AC-22 · P1 | Sensitive trace or incomplete recovery record | Separate redacted audit data, consented fixtures and recovery records. Enforce retention and scope independently. | Compare normal, DENY, exception, crash and new-task outputs. No plaintext fixture markers in persisted artifacts. Verify schema migration, time replay and truncated journal recovery. |
+| AC-33 · P1 | Underpowered evaluation | Preregister paired units, margins, workload, censoring and intervals. Reserve a hidden holdout. | Recompute all metrics from redacted raw records with failures retained. Split calibration by session and task type. |
+| AC-35 · P1 | Acceptance precedes implementation | Record simulated and live results separately. Keep unexercised capabilities pending. | Each milestone must produce versioned evidence and explicitly list deferred capabilities. No placeholder test counts as a live pass. |
+| AC-36 · P2 | Launch claims mixed with local targets | Link primary sources and label each reported tier, benchmark and local target. | Each numerical claim has platform, comparator, endpoint, source and date or a hypothesis label. |
+| AC-37 · P2 | Incorrect attribution or denominator | Preserve each study’s population, unit and denominator in the literature table. | A second reader can recover the exact source, denominator, comparison and applicability of each release-driving claim. |
+| AC-38 · P2 | IPC layout or rendering drift | Check field offsets, startup order, example syntax, table widths and operating system return values. | All 19 fields round-trip in both owners and incompatible versions fail closed. Rendered tables retain column counts. |
+| AC-39 · P2 | Divergent component defaults | Keep a versioned release profile and label historical alternatives. | Automated consistency checks cover server, stream mode, capture, voice, budgets and trace policy. |
+| AC-40 · P2 | No measurable user benefit | Compare complete manual and assisted tasks, including setup and corrections. Measure effort separately. | Report paired median time, error severity, effort rating, intervention count and break-even reuse frequency by workflow. |
+
+## 9. Verification ownership
+
+### December 26 evidence and open checks
+
+Use [12](./12-slice0-hardware-feasibility-results.md) for reported values. The probes add examples to the existing register. They do not change priority or close a risk.
+
+| Probe | Existing risks | Evidence still required |
+|---|---|---|
+| 1 · Imports | AC-32, AC-39 | Clean locked install, one OpenCV provider and real conversion |
+| 2A–2B · CPU and GPU | AC-17, AC-21, AC-31 | Compare both contexts, actual image counts, foreground latency, attribution, power transitions and peak memory |
+| 3 · Protocol and reuse | AC-16, AC-18, AC-23 | Label rejection, full ID equality, cold parity on changed images and authenticated service identity |
+| 4 · Watchdog | AC-03, AC-04, AC-38 | Correct native signatures, rearm races, physical input timing and owned cleanup |
+| 5 · HUD | AC-05, AC-13, AC-15 | Inclusion control, mixed DPI, capture generation and stale approval tests |
+| 6 · UIA and OCR | AC-06, AC-12, AC-14 | Per-thread COM, unknown origins, dense late evidence and supported OCR packaging |
+| 7 · Speech | AC-20, AC-21 | Simultaneous host peak, longer stability run, route loss and actual interruption |
+| 8 · Grounding | AC-01, AC-18, AC-33, AC-34 | Separate semantic mistakes from parsing, coordinate errors and stale dispatch. Measure on independent tasks. |
+
+### First planned check by finding
+
+Each row gives the first planned check. Repeat at integration and before enabling the feature. [05](./05-safety-and-security.md) owns T tests, [08](./08-bottleneck-solutions.md) owns HW trials, [10](./10-methodology-intuitive-scientific-engineering.md) owns H and UX studies. Build and review require a reproducible artifact or source check. [11](./11-system-and-subsystem-design.md) owns promotion.
+
+The last column tracks coverage by the [offline suite](./13-engineering-and-verification.md) only. **event** means partial abstract coverage in `test_replay.py`. **bytes** means synthetic arithmetic in `test_admission.py`. **open** means no automated coverage in this suite. Component reports remain separate. No row represents a closed live risk.
+
+| ID | Owner | First slice | Related checks | Evidence to retain | Offline |
+|---|---|---|---|---|---|
+| AC-01 | Dispatch | 3 | T2 | Same-process target replacement | event |
+| AC-02 | Receipts | 1 | T9 | Delayed submit, timeout and restart | event |
+| AC-03 | Watchdog | 1 | T1 | Loss of either safety peer | open |
+| AC-04 | Input | 1 | T1 | Partial acceptance and held keys | open |
+| AC-05 | Approval | 1 | T5 | Consume once, expire and reorder | open |
+| AC-06 | Collection | 2 | T6 | Required detector lost and canary sinks | event |
+| AC-07 | Grants | 1 | T3–T5 | Source, payload and destination | open |
+| AC-08 | File recovery | 3 | T7 | Journal failure, quota and undo | open |
+| AC-09 | Policy | 1 | T3, T4, T11 | Guide isolation across proposal paths | event |
+| AC-10 | Android | 5 | T10 | Local stop and protected surfaces | open |
+| AC-11 | State machine | 1 | T1, T5 | Simultaneous events and obsolete replies | event |
+| AC-12 | UIA | 2 | T6 | Coverage before pruning | open |
+| AC-13 | Capture | 2 | T6 | Borrowed frame and stale callback | open |
+| AC-14 | OCR | 2 | T6 | Unavailable evidence | open |
+| AC-15 | Coordinates | 2 | T2 | Absolute and local round trips | open |
+| AC-16 | Inference | 0 | T8 | Pinned server and cache parity | open |
+| AC-17 | Context | 0 | T3, T4 | Rendered budget and truncation | open |
+| AC-18 | Parser | 0 | T3 | Sparse IDs and shared vectors | open |
+| AC-19 | Executor | 1 | T2, T9 | One complete action | event |
+| AC-20 | Voice | 4 | T1 | Microphone routing and listener loss | open |
+| AC-21 | Resource admission | 0 | HW | Owner, age, headroom and power changes | bytes |
+| AC-22 | Storage | 1 | T12 | Retention, recovery and damaged journal | open |
+| AC-23 | Local service | 0 | T8 | Identity before content | open |
+| AC-24 | Macros | 4 | T9 | Committed cursor and restart | open |
+| AC-25 | Guide | 2 | T11 | Ambiguous landmarks and user input | open |
+| AC-26 | Android runtime | 5 | T10 | Lifecycle and resource pressure | open |
+| AC-27 | Android UI | 5 | T10 | Keyboard occlusion and gestures | open |
+| AC-28 | Normalization | 1 | T3, T11 | Identity across Unicode forms | open |
+| AC-29 | Documents | deferred | T7 | Isolated extraction and batch recovery | open |
+| AC-30 | Outcomes | 1 | T9 | Independent result and cycle limit | open |
+| AC-31 | Supervision | 0 | HW, T1 | Deadlines, queue age and foreground interference | open |
+| AC-32 | Dependencies | 0 | build | Artifact identity, license and capability | open |
+| AC-33 | Evaluation | 0 | H1–H5 | Endpoint and denominator audit | open |
+| AC-34 | Grounding | 2 | H3 | Held-out calibration | open |
+| AC-35 | Release | 0 | build | Simulated versus integrated evidence | open |
+| AC-36 | Research | 0 | review | Benchmark endpoint and tier | open |
+| AC-37 | Literature | 0 | review | Scope and study population | open |
+| AC-38 | IPC | 1 | T1 | ABI and startup order | open |
+| AC-39 | Configuration | 0 | build | One versioned release profile | open |
+| AC-40 | Usability | 2 | H1–H5 + UX | Paired manual workload | open |

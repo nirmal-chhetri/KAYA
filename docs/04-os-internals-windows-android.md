@@ -1,43 +1,49 @@
 # 04 — OS Internals Deep-Dive: Windows & Android (14–16)
 
-Controlling a real operating system reliably—without flaky coordinates, silent permission failures, or CPU stalls—requires designing around the exact OS APIs and security boundaries on both platforms.
+**Revised December 26, 2026.** This chapter describes adapter constraints. [05](./05-safety-and-security.md) governs access and [11](./11-system-and-subsystem-design.md) defines data ownership. Test behavior on the installed OS build, app version and accessibility configuration.
 
 ---
 
 ## 1. Windows Internals (Phase 1 Target)
 
-### A. Screen Capture: Why `Windows.Graphics.Capture` (WGC) Beats `mss`
+### A. Capture scope and ownership
 
-| API | Mechanism | Typical Latency | CPU / GPU Overhead | Per-Window HWND | Push on Frame Change |
-| :--- | :--- | :---: | :---: | :---: | :---: |
-| **`mss` (Win32 GDI `BitBlt`)** | Copies framebuffer GPU → CPU bus synchronously | 15–50 ms+ | High CPU spikes; causes stutter in GPU-accelerated apps | No (full monitor + crop) | No (polling) |
-| **DXGI Desktop Duplication (DDA)** | DirectX DWM texture mirror (`ID3D11Texture2D`) | **< 5 ms** | Very low (VRAM) | No (whole monitor only) | Dirty-rect metadata |
-| **`Windows.Graphics.Capture` (WGC)** | WinRT DWM composition swapchain (`windows-capture` Rust/Python crate) | **< 5 ms** | **Lowest** (zero-copy primitives) | **Yes** (even occluded windows) | **Yes** (native push model) |
+| API | Scope | Use in the experiment |
+|---|---|---|
+| GDI BitBlt via mss | Desktop region | Timing comparator on synthetic content only |
+| DXGI Desktop Duplication | Display | Evaluate only where whole-display access is authorized |
+| Windows.Graphics.Capture (WGC) | Window or display | Preferred window path after source approval |
 
-* **Architectural Choice:** Use **`Windows.Graphics.Capture` (`windows-capture`)** as primary capture (push-based, low overhead, works per-monitor or per-window) with a clean fallback adapter to `dxcam` (DXGI) or `mss` for compatibility.
-* **Frame Normalization & Delta Gating:**
-  * Downscale captured frames to **1280×720** (keeping aspect ratio) before VLM encoding so visual tokens stay tightly bounded (~600–1,000 tokens instead of 3,500+).
-  * Compute a cheap grayscale thumbnail hash/MAE diff on CPU (<1 ms). Emit a `ScreenChanged` event only when pixel delta exceeds threshold *or* after an action settles (~300–500 ms stabilization window).
+WGC delivers a surface from a frame pool. [ContentSize can differ from the surface](https://learn.microsoft.com/en-us/windows/uwp/audio-video-camera/screen-capture). Reject invalid or clipped geometry. Drop a resize frame until the pool and verified content agree. Check pitch, format, timestamp, generation and origin. Copy the permitted region into a bounded owned slot and release the mapping promptly. No writes into borrowed slots. On switch, retire the old session and wait for confirmed closure outside callback locks.
+
+[Secondary windows](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.capture.graphicscapturesession.includesecondarywindows?view=winrt-26100) may be clipped. Verify a popup independently. [Borderless capture](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.capture.graphicscapturesession.isborderrequired?view=winrt-26100) requires capability and consent. If unavailable, support the visible border or suspend capture. Never widen access silently.
+
+Preserve aspect ratio when resizing toward 1280 × 720. Store padding and scale for the inverse transform. A thumbnail change can schedule a new observation. It cannot prove a committed action or a settled scene.
 
 ### B. Windows UI Automation (UIA) — Structured Perception Layer
 * Microsoft's COM **UI Automation (`IUIAutomation`)** (accessible via `uiautomation` / `comtypes` in Python) exposes the live accessibility tree of Win32, WPF, UWP, Electron (VS Code, Discord, Slack), and Chromium/Edge browsers (when accessibility is active).
-* **What UIA gives us in <30 ms on CPU:**
-  * Control type (`Button`, `Edit`, `MenuItem`, `TabItem`, `ListItem`, `Hyperlink`), `Name`, `AutomationId`, `Value`, enabled/focused states, and exact **screen bounding rectangle** `(left, top, right, bottom)`.
-  * Direct non-pixel invocation patterns (`InvokePattern`, `ValuePattern.SetValue`, `ScrollPattern`) when appropriate—faster and immune to minor layout shifts.
-* **Filtering Strategy (Critical for Small Models):** Raw UIA trees can contain thousands of nested layout containers. We prune strictly to **visible, on-screen, leaf interactive nodes** (capped at e.g. top 60–80 elements in the active window + taskbar), assigned short integer IDs (`[1]`, `[2]`, ...) that can be optionally drawn as compact **Set-of-Mark (SoM)** tags on the downscaled frame!
+* On a [dedicated MTA thread](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-threading) build one bounded cache request using the 13 base properties in 11. [Scroll availability is 30034](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-control-pattern-availability-propids), while 30037 denotes Selection. Explicitly request IsPassword before reading it from the cache.
+* The [Windows probe](./12-slice0-hardware-feasibility-results.md) set `sys.coinit_flags = 0` before the first `comtypes` import. Initialize the dedicated worker explicitly if the wrapper has not done so there. Track ownership and balance every successful [CoInitializeEx](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-coinitializeex), including `S_FALSE`, on that same thread. Reject an incompatible apartment.
+* Admit one outstanding pass. A caller timeout does not interrupt every provider call. Keep ownership until completion, discard obsolete callbacks and disable dependent effects while blocked.
+* For an authorized address control in browser chrome, the probe obtained the value through `GetCurrentPattern` followed by a typed `QueryInterface`. Check the live element and both results. The observed strings omitted the scheme. Leave the verified URL unset and deny origin-dependent actions until independently resolved.
+* Protect focus, ancestry, warning text, supported parent controls and popup evidence before reducing model input. Include editable, custom, virtualized and scrolling containers in coverage tests. Names and boxes do not establish action semantics.
+* [Desktop WinRT OCR](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr?view=winrt-26100) has a package identity requirement for supported use. Check languages, geometry and clearance. Missing required evidence means unknown.
 
 ### C. DPI Awareness, Multi-Monitor Coordinates & `SendInput`
-* **Per-Monitor DPI Awareness v2 (`SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)`):** MUST be called at process startup! Otherwise Windows virtualizes coordinates on 125%/150% laptop displays (extremely common on 14"–16" RTX 4050 laptops), causing every click to miss by 25–50%.
-* **Native `SendInput` via Win32 `ctypes`:**
-  * Normalized `0..1000` model coordinates map cleanly to Win32 `MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK` (`0..65535` space across single or multi-monitor virtual desktop).
-  * Supports `KEYEVENTF_UNICODE` for reliable Unicode text injection independent of keyboard layout, plus standard virtual-key chords for hotkeys (`Ctrl+C`, `Win+R`, `Alt+Tab`).
-* **UIPI (User Interface Privilege Isolation) Gotcha:**
-  * Windows silently drops `SendInput` calls from a standard-privilege process targeted at an **elevated (Administrator)** window (Task Manager, elevated PowerShell, UAC prompts, admin installers).
-  * **Policy:** AutoControl runs at **standard user privilege by default** (a major built-in safety boundary—an injected prompt can *never* click UAC or modify admin tools!). The HUD detects when the foreground window is elevated (`OpenProcessToken` / integrity check) and explicitly notifies the user: *"Target window is elevated — manual control required."*
+Enable per-monitor DPI v2 before creating windows or importing toolkits that can establish a conflicting mode. Use [Qt device-independent geometry](https://doc.qt.io/qt-6/highdpi.html) on the target display. Map model coordinates through content, crop, display and virtual-desktop transforms as in chapter 11. Keep one-pixel extents inside bounds, reject empty frames and test negative coordinates across mixed DPI.
+
+[SendInput](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput) serializes an array of events. It does not bind a series of calls to one control. UIPI restricts delivery to higher-integrity applications. Stay at ordinary integrity, refuse elevated targets and treat partial delivery as unresolved. Preserve existing user-held keys. Keep UTF-16 surrogate pairs together and test IME, layout and control-specific behavior. Do not guess whether an application received text.
 
 ### D. Click-Through Transparent HUD Overlay
-* Implemented via **PySide6** (Qt6) or Win32 layered window using `WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE` (with `WDA_EXCLUDEFROMCAPTURE` via `SetWindowDisplayAffinity`!):
-  * **`SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)`** is a huge trick: it makes the AutoControl floating HUD and click-ripple overlay **invisible to WGC screen capture**, so the VLM never confuses its own overlay UI for an app button! (Only intentional Set-of-Mark tags drawn in memory are shown to the VLM.)
+Use a passive nonactivating overlay and an independent interactive control. Verify [display affinity](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity) on each handle after presentation, then test captured output. A successful call alone cannot establish privacy. [HTTRANSPARENT](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-nchittest) specifies same-thread forwarding. Test actual cross-process hit regions, negative coordinates and accessibility actions. Keep decisions stationary.
+
+The two-window PySide6 test at 1920 × 1080 and 125% scaling reported zero coordinate error and no magenta marker pixels in the capture. First confirm the marker is visible with exclusion disabled on a synthetic fixture. Repeat on each backend after window recreation, monitor movement and DPI changes. Missing positive controls make exclusion inconclusive.
+
+### E. Native telemetry and power
+
+Declare argument and return types before calling Windows APIs. Preserve pointer width for [mapped addresses](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-mapviewoffile) and handles. [GetProcessMemoryInfo](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getprocessmemoryinfo) returns BOOL. Check success before consuming [WorkingSetSize and PrivateUsage](https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-process_memory_counters_ex). Treat a failed sample as unavailable. Do not turn it into zero usage.
+
+The CPU-only run left the VRAM reading unchanged while reporting 1.84 W. Verify [D3cold](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/supporting-d3cold-in-a-driver) independently. Keep CUDA and NVML out of the CPU-only path and compare against an idle control with the same monitoring enabled.
 
 ---
 
@@ -46,27 +52,21 @@ Controlling a real operating system reliably—without flaky coordinates, silent
 Designing Phase 1 with Android's real-world constraints in mind prevents painful rewrites later.
 
 ### A. Perception: `AccessibilityService` + `MediaProjection`
-1. **`AccessibilityService` (`AccessibilityNodeInfo`):**
-   * Gives live structured XML/node tree (`viewIdResourceName`, `text`, `contentDescription`, `className`, `isClickable`, `isEditable`, `boundsInScreen`) at near-zero battery/CPU cost.
-   * Covers ~85–90% of standard Android UIs (Settings, Messages, WhatsApp, Chrome, Calendar, Gmail, Spotify) **without even needing the vision encoder**—enabling an ultra-fast **text-only Accessibility mode** (`Qwen3.5-0.8B/2B` text pass) when visual pixels aren't needed!
-   * Event-driven: `onAccessibilityEvent(TYPE_WINDOW_STATE_CHANGED | TYPE_WINDOW_CONTENT_CHANGED)` notifies the agent when the UI actually settles.
-2. **`MediaProjection` + `VirtualDisplay` + `ImageReader`:**
-   * Needed as visual fallback for games, WebViews, Flutter/Compose canvases with missing semantics, or visual verification.
-   * Downscale directly at `VirtualDisplay` creation to **540×1200** (or 0.5× native density)—empirically shown in `BlinkAgent` to be the exact accuracy/latency sweet spot on Android!
-   * **Foreground Service Requirement (Android 14–16):** Must run inside an active `foregroundServiceType="mediaProjection"` service with a persistent notification; user must grant the system consent dialog at session start (Android 14+ also allows single-app or full-screen projection).
+1. With explicit user permission inspect accessibility nodes for a supported package, profile and display. Match role, view ID, text, content description and available actions only where authorized. Report discovery, actionability and verified success separately. Window events invalidate observations.
+2. Prefer a scoped [window screenshot](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService#takeScreenshotOfWindow(int,%20java.util.concurrent.Executor,%20android.accessibilityservice.AccessibilityService.TakeScreenshotCallback)) when supported. A successful display screenshot cannot clear every visible window. Block secure, unknown and system content independently, including text. Enforce one scheduler and a one-second minimum between all attempts. Retire obsolete callbacks and close every buffer.
+3. [MediaProjection](https://developer.android.com/media/grow/media-projection) is a distinct user-consented session with foreground-service and stop handling. Never activate it as an automatic fallback. Record the actual orientation, bounds, crop and scale when targeting 540 × 1200.
 
 ### B. Execution: `dispatchGesture` + `ACTION_SET_TEXT` + Native Intents
-* **`AccessibilityService.dispatchGesture(GestureDescription)`:** Injects smooth taps, long-presses, and curved swipes/scrolls at pixel coordinates (Android 7.0+).
-* **`ACTION_SET_TEXT` on editable `AccessibilityNodeInfo`:** Directly sets field text without popping up or tapping the slow virtual keyboard (used by `BlinkAgent`).
-* **Global System Actions:** `performGlobalAction(GLOBAL_ACTION_BACK | HOME | RECENTS | NOTIFICATIONS)` — deterministic, 0 vision tokens.
-* **Hybrid OS-Native Actions (`FireAnt` / `MobiCLI` / `Android AppFunctions`):**
-  * Launch apps directly via `PackageManager.getLaunchIntentForPackage()`, open URLs/settings/maps/dialer via standard Android `Intent`s, and integrate **Android AppFunctions** (Jetpack API) as apps adopt it.
+* Prefer an authorized semantic action with a fresh node and supported operation. For `ACTION_SET_TEXT` verify focus, editability, protection and resulting value without retaining sensitive content. Recheck after keyboard and layout changes.
+* [Gesture dispatch](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService#dispatchGesture(android.accessibilityservice.GestureDescription,%20android.accessibilityservice.AccessibilityService.GestureResultCallback,%20android.os.Handler)) may interrupt an ongoing gesture. Yield to user activity. Verify application state independently of dispatch and gesture callbacks.
+* Back, Home and Recents can change context or discard work. Gate them by consequence. Require a recognized handler and verified outcome for intents. [AppFunctions](https://developer.android.com/ai/appfunctions) cannot be assumed to provide universal cross-app control.
 
-### C. Modern Android (13–16) Hard Security Constraints — Plan Around These!
+### C. Distribution and device constraints
 
-| Constraint | Android Behavior (Android 13–16) | AutoControl Design Strategy |
-| :--- | :--- | :--- |
-| **Sideloaded "Restricted Settings"** | Sideloaded APKs have `AccessibilityService` and `SYSTEM_ALERT_WINDOW` greyed out by default. | Provide a clean in-app onboarding checklist guiding the user to: **App Info → ⋮ (top-right) → Allow restricted settings**, then enable Accessibility. |
-| **`FLAG_SECURE` & `setContentSensitivity()`** | Banking apps, password managers, DRM video, and Android 15/16 sensitive sub-views render **pure black** in `MediaProjection` and redact sensitive nodes/fields. | **Respect completely (never try to bypass!).** Detect black/secure frames or password inputs (`isPassword == true`), immediately pause execution, and hand control to the user with a HUD banner (*"Protected screen — manual input required"*). |
-| **Screen Recording Detection** | Android 15+ apps can register `ScreenRecordingCallback` when `MediaProjection` is active. | Keep `MediaProjection` **on-demand** (only spin up when Accessibility tree lacks needed visual info or user enables Visual Mode), rather than recording continuously when Accessibility alone works. |
-| **Low Memory Killer (LMK) & Thermals** | Android aggressively kills background apps using >2.5–4 GB RAM. | Run as an explicit Foreground Service (`mediaProjection` / `microphone`), cap model footprint to **~1.5–2.2 GB** (`Qwen3.5-2B` Q4_K_M or `0.8B` text-first), and unload weights automatically after configurable idle timeout (e.g. 5 min). |
+| Decision | Required evidence |
+|---|---|
+| Distribution | [Google Play policy](https://support.google.com/googleplay/android-developer/answer/10964491) restricts autonomous initiation, planning and execution using AccessibilityService. The verified accessibility-tool exception is limited to qualifying core functionality. Choose channel and permitted feature set before rollout. |
+| Permission loss | Explain requested access, respect restricted settings and system prompts, stop on revocation. Never automate self-grant or require disabling battery protection. |
+| Recording and overlays | Honor secure windows and recording indicators. Ensure STOP stays available without obscuring consent UI. Handle overlay loss. |
+| Lifecycle | Exercise [process death](https://developer.android.com/guide/components/activities/process-lifecycle), disconnect, restart, [thermal states](https://developer.android.com/games/optimize/adpf/thermal) and [16 KB pages](https://developer.android.com/guide/practices/page-sizes) for every native dependency. |
+| Microphone | Verify [foreground service and while-in-use requirements](https://developer.android.com/develop/background-work/services/fgs/service-types) for target SDK and handle interruption. |

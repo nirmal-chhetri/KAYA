@@ -1,35 +1,56 @@
-# AutoControl — Research & Architecture Documentation
+# AutoControl — Research and engineering documentation
 
-**Goal:** Build a **100% local, zero-API, full-duplex real-time computer-use agent** inspired by OpenAI Skydive—starting with a **Windows desktop MVP** (on an RTX 4050 6 GB laptop) and extending to a **standalone on-device Android agent** (no PC required, no cloud APIs).
+**Slice 0 in progress · December 26, 2026 hardware review**
 
-This `docs/` directory captures our research, academic literature survey, OS internals analysis, hardware/model constraints, security threat model, and unified architecture blueprint **before** writing application code.
+AutoControl is a proposed local computer-use assistant. The first Windows milestone is a read-only Guide that identifies a control, highlights it and waits for the person to act. Bounded assistance, voice, reusable workflows and standalone Android follow separate tests. No cloud inference is required.
 
----
+The [hardware report](./12-slice0-hardware-feasibility-results.md) records eight groups of component probes on a Ryzen 7 7840HS and RTX 4050 Laptop. The [offline suite](./13-engineering-and-verification.md) checks resource arithmetic and a single-operation replay model. **Neither establishes integrated acceptance.** Continue bounded Slice 0 work and synthetic Slice 1 development. Keep live input disabled.
 
-## Document Index
+## What the laptop demonstrated
 
-| # | Document | Summary |
-| :-: | :--- | :--- |
-| 01 | [01-research-openai-skydive.md](./01-research-openai-skydive.md) | How OpenAI Skydive was developed (the *Sky* acquisition + GPT-6.1 Terra) and how its real-time streaming architecture and safety stack work. |
-| 02 | [02-literature-review.md](./02-literature-review.md) | Synthesis of 17 cutting-edge 2026 arXiv papers (`MiniSkydive`, `Skydive-Neo`, `BlinkAgent`, `FireAnt`, `ExecDroid`, `MobileGrail`, `LedgerGate`, `Vigil`, `Conartist`, etc.) and open-source local clones (`localdive`, `open-skydive`). |
-| 03 | [03-hardware-and-models.md](./03-hardware-and-models.md) | Hardware profiling of this PC (RTX 4050 6 GB VRAM, Ryzen 7 7840HS, 16 GB RAM) + Android mobile compute budgets; local VLM (`Qwen3.5-2B/4B`, `Qwen3-VL`, `UI-TARS-2B`) and local streaming STT (`Moonshine`, `SenseVoice-Small`) trade-offs. |
-| 04 | [04-os-internals-windows-android.md](./04-os-internals-windows-android.md) | OS-level capture, UI trees, input injection, overlays, and hard security boundaries on Windows (`WGC`, `DXGI`, `UIA`, `SendInput`, `UIPI`) and Android 14–16 (`AccessibilityService`, `MediaProjection`, `FLAG_SECURE`, Restricted Settings, `AppFunctions`). |
-| 05 | [05-safety-and-security.md](./05-safety-and-security.md) | 7-layer security architecture & threat matrix mapped to OWASP Agentic (`ASI01`–`ASI10`) & LLM (`LLM01`–`LLM10`): GIL-free `WM_INPUT` watchdog, `Escrow`, `Vigil`, `LedgerGate`, `Conartist`, `MobileGrail`, multilingual/icon-only fail-closed Policy Shield, RAM-only encrypted `M_t` ring buffer (Recall/infostealer defense), AV/anti-cheat hardening, and 12 pre-ship security tests (`T1`–`T12`). |
-| 06 | [06-architecture-blueprint.md](./06-architecture-blueprint.md) | Concrete, research-backed architecture for **AutoControl**: Statechart + monotonic `(epoch, gen)` full-duplex runtime, GBNF-constrained System 1 / System 2, isolated MTA UIA + WinRT OCR + active-window WGC, `DeicticAnchor` + `250 ms` Ghost Legibility HUD, Tracing-JIT AEPs, Guide Mode first, and 3-tier evaluation roadmap. |
-| 07 | [07-blind-spots-and-mitigations.md](./07-blind-spots-and-mitigations.md) | Pre-mortem of 8 real-world bottlenecks & edge cases: Chromium/Electron accessibility OFF by default, dense desktop icon grounding, KV-cache prefix invalidation, acoustic prompt injection & Bluetooth HFP, 2.5 GB free RAM / battery throttling, Android thermals/OEM killers, stuck modifier keys, and local regression telemetry. |
-| 08 | [08-bottleneck-solutions.md](./08-bottleneck-solutions.md) | Implementation-ready engineering playbook solving every bottleneck—verified by live PC benchmarks (`26.3 ms` isolated MTA COM UIA w/ `IUIAutomation2` timeouts, `1.29 ms` OpenCV SIMD resize, `156 ms` 1080p WinRT OCR), `ZoomClick`, `llama-server` GBNF + DeltaNet cache parity, thermal-acoustic Quiet Mode + battery `0.8B` `D3cold` preservation, `WM_INPUT` kill-switch, 3-tier eval + Flight Recorder, and Android `takeScreenshot()`. |
-| 09 | [09-competitive-landscape-and-real-world-failures.md](./09-competitive-landscape-and-real-world-failures.md) | Audit of how commercial & open-source builders (`UFO2`, `Agent S2/S3`, `UI-TARS-desktop`, `OmniParser V2`, `browser-use`, `DroidRun`, `Mobile-Agent`, Android `AppFunctions`) approach GUI control, plus all 11 empirical failure patterns from the 40-repo `MALVA` study and how AutoControl prevents each one. |
-| 10 | [10-methodology-intuitive-scientific-engineering.md](./10-methodology-intuitive-scientific-engineering.md) | **Capstone First-Principles Doctrine:** Unifies Intuitive/Human Factors (Bainbridge, Horvitz, Parasuraman, Deictic pointing, Ghost Legibility), Rigorous Science (4-outcome Markov error dynamics, P95 tail latency, control bandwidth, Split Conformal calibration, Tier A/B/C eval), Systems Engineering & Formal PLT (Statechart + `EpochPair`, GBNF constrained decoding, Algebraic Effects, Tracing-JIT AEPs, `WM_INPUT` watchdog, MTA UIA), and 5 cross-cutting lenses (Product Value-to-Friction & Guide Mode wedge, Recall/Infostealer & AV/EDR reality, Thermal-Acoustic/Battery `D3cold` physics, I18N/icon-only safety, Day-2 drift). |
-| 11 | [11-system-and-subsystem-design.md](./11-system-and-subsystem-design.md) | **Authoritative System, 10-Subsystem & Development Playbook:** Exact 3-process / 5-thread topology, 128-byte cache-line-split lock-free `WatchdogShm`, 4-space DPI/DWM/Qt/ZoomClick equations, isolated `bin\{cuda,cpu}\llama-server.exe` (+`cudart`) wire contracts (`stream=false` `logprobs` + single-slot System 2 cache preservation + dynamic GBNF across `vision_enabled`/`fs`/`GUIDE_WAIT_CLICK`/closed `key-chord`), 3-factor UIA-immune Approve gate, PTT `WM_HOTKEY` + `GetAsyncKeyState` barge-in, Tracing-JIT `AepMacro` spec, pinned Python 3.12 wheel matrix, and 4-layer test gates. |
+| Area | Reported result | Open decision |
+|---|---|---|
+| Inference | 4B CUDA at 53.8 tok/s and 0.8B CPU at 57.3 tok/s on different workloads | Reproduce the profiles under resource limits. The 2B alternative and 4,096-position CPU trial remain unverified. |
+| Responsiveness | Warm visual prefill took 675.2 ms. Browser UIA and dense OCR exceeded their 40 ms and 175 ms goals. | Measure complete steps against 900 ms P50 and 1,800 ms P95. |
+| Memory and power | Speech peaked at 294.0 MB. The CPU server used 976.6 MB at 8,192 positions. | Test the 450 MB host limit with speech active. Account for the server separately and verify GPU sleep independently. |
+| Safety and accuracy | One callback took 75 µs. Four of five proposed targets were correct. | Run physical STOP tests and a separate grounding pilot. File and Documentation must never match by ID prefix. |
 
----
+**Next step.** Verify a clean single-OpenCV install, read-only telemetry and bounded child cancellation before new inference trials. The full [slice order](./11-system-and-subsystem-design.md) governs promotion.
 
-## Key Research Takeaways (Executive Summary)
+## Where to start
 
-1. **You do not need custom duplex training to get Skydive-like feel (`MiniSkydive`, arXiv:2612.35593):** Decoupling continuous local voice + delta-filtered screen capture from a **line-by-line streaming action executor**, paired with **Act-First System 1 (`thinking=OFF`) + Post-Action System 2 (`thinking=ON`)** over one shared rolling context, unlocks sub-second full-duplex interaction on off-the-shelf models.
-2. **Never route everything through raw high-res pixels (`BlinkAgent`, `FireAnt`, `MobiCLI`):**
-   - Downscaling screenshots to **540×1200** (phone) / **1280×720** (desktop) cuts visual tokens by ~75% with virtually zero accuracy drop.
-   - Pairing screenshots with native **Accessibility trees** (Windows UIA / Android `AccessibilityNodeInfo`) and **structured CLI/OS shortcuts** eliminates massive visual grounding latency and error rates.
-   - **Autoregressive decoding dominates mobile latency** (~57–60% of step time; NPUs speed up prefill 9–39× but decoding only 1.14–1.51×). Output DSLs must be ruthlessly compact.
-3. **Never keep raw past screenshots in active context—never persist plaintext frames on SSD—and never compact away authorization (`MiniSkydive`, `LedgerGate`, `MobileGrail`, Recall threat model):** Strip older image payloads deterministically (0 LLM cost), hold recent frames strictly in a **RAM-only encrypted ring buffer ($M_t$)** by default (opt-in DPAPI/Keystore disk replay), and pin a dedicated **Recurrent Authorization Ledger** (`AUTHORIZED` vs `UNTRUSTED` vs `COMPLETED`) outside compaction.
-4. **Best zero-API local model fit for 6 GB VRAM, Quiet Battery & Android:** **`Qwen3.5` (4B AC / 2B Quiet & Android / 0.8B battery text-only on CPU AVX-512 or Radeon 780M keeping RTX 4050 in `0 W` `D3cold`)**—early-fusion native VLMs with hybrid **Gated DeltaNet** (tiny KV-cache footprint, up to 262K context), native **Thinking ON/OFF** switching, and **per-step GBNF constrained decoding** in `llama-server`—paired with **`Moonshine`** / **`SenseVoice-Small`** via `sherpa-onnx` on CPU.
+| If you are working on | Read | Decision it owns |
+|---|---|---|
+| Coding or reviewing a change | [13 · Verification](./13-engineering-and-verification.md) and local `AGENTS.md` when present | Minimal context, fixtures, reproducible checks and cost measurement |
+| Implementation | [11 · System and subsystem design](./11-system-and-subsystem-design.md) | Runtime contracts, process ownership, data structures and slice order |
+| Permissions and privacy | [05 · Safety and security](./05-safety-and-security.md) | Hard denials, grants, STOP, recovery and T1–T12 |
+| Architecture | [06 · Architecture blueprint](./06-architecture-blueprint.md) | State transitions, operator boundaries and action vocabulary |
+| Regression testing | [07 · Risk register](./07-blind-spots-and-mitigations.md) | Forty findings with concrete cases, including ten P0 decisions |
+| Feasibility | [08 · Engineering playbook](./08-bottleneck-solutions.md) | Model launches, memory accounting and component experiments |
+| Evaluation | [10 · Methodology](./10-methodology-intuitive-scientific-engineering.md) | Metrics, paired trials, holdouts and H1–H5 |
+
+When a research example conflicts with a release requirement, follow the safety boundary and hold the affected capability until the conflict is resolved. An approval cannot override a hard denial. No measured speedup can compensate for an unauthorized effect.
+
+## Evidence and background
+
+| Chapter | Scope |
+|---|---|
+| [01 · Skydive research](./01-research-openai-skydive.md) | Published behavior, comparative metrics and unknown implementation details |
+| [02 · Literature review](./02-literature-review.md) | The original 17 core papers and 16 related studies, with limits on applying their results |
+| [03 · Hardware and models](./03-hardware-and-models.md) | Laptop readings, desktop and mobile candidate profiles, file sizes and resident budgets |
+| [04 · Windows and Android interfaces](./04-os-internals-windows-android.md) | OS constraints, permission boundaries and supported deployment |
+| [09 · Competitive landscape](./09-competitive-landscape-and-real-world-failures.md) | Eleven published failure patterns translated into regression scenarios |
+
+## What changed after review
+
+* **Authority and recovery.** Validate one complete proposal and allow at most one effect per fresh observation. Check the exact target at dispatch. Reconcile ambiguous results before further action. A late reply cannot authorize a retry.
+* **Observation.** Scope collection before reading. Keep uncertain inspections isolated. Browser route history, missing password indicators and successful capture cannot certify safety.
+* **Model and hardware.** Keep Flash Attention and KV types compatible. Count actual image positions for each request. The single 882-token result cannot set a universal 720p budget. Separate server working set, host cap, private commit and GPU residency.
+* **Grammar and input.** Generate eligible IDs from real observation sets. Test the width-one projection and full DPI transform. Keep combined click-and-type disabled. A stop transcript matcher and a working live listener require different tests.
+* **Delivery.** Establish feasibility and contracts before Guide, then test one reversible effect. Evaluate PTT, optional keyword spotting, recall and macros independently. Android has its own policy, lifecycle and distribution decision.
+
+## First acceptance scenario
+
+Keep three outcomes separate. In Guide, highlighting a consenting settings toggle must never inject input. In a later effectful fixture, replace the target or lose a detector before release and require zero submissions. In a separate valid run, delay confirmation after submission and require one submission with no retry. In every run, STOP preempts new work. The offline scenarios in [13](./13-engineering-and-verification.md) exercise decision logic only.
+
+Use the risk IDs in chapter 07 and test IDs in chapter 05 in each evidence record. Record build hashes, fixtures, denominators, failures, unavailable features and resource peaks. Keep raw personal content out of routine traces.

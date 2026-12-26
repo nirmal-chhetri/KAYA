@@ -1,172 +1,127 @@
-# 08 — Engineering Playbook: How to Overcome Every Bottleneck & Blind Spot
+# 08 — Engineering playbook and feasibility experiments
 
-**Last updated:** December 25, 2026  
-This document converts every blind spot identified in [07-blind-spots-and-mitigations.md](./07-blind-spots-and-mitigations.md) into **concrete, verified engineering solutions**—backed by live benchmarks run directly on this PC (`RTX 4050 6 GB` / `Ryzen 7 7840HS` / `16 GB RAM`) plus exact `llama.cpp`, Win32/WinRT, Audio, and Android 14–16 API mechanics.
+These experiments address [07](./07-blind-spots-and-mitigations.md). The December 25 samples and [December 26 probes](./12-slice0-hardware-feasibility-results.md) used different workloads. Follow the order below for new trials. No end-to-end hardware gate has passed.
 
 ---
 
-## Live Before vs. After Proof (Measured on This PC)
+## Component observations from December 25
 
-| Bottleneck Component | Naive Baseline (Measured) | Verified Solution (Measured on This PC) | Speedup / Win |
+| Component | Earlier path | Candidate path | Interpretation |
 | :--- | :---: | :---: | :---: |
-| **Windows UIA Tree Walk** | `468.2 ms` (`GetChildren()` COM walk) | **`26.3 ms`** on Brave / **`60.2 ms`** on Taskbar (`IUIAutomation::FindAllBuildCache` single RPC) | **17.8× faster** |
-| **Image Resize (1080p → 720p)** | `25.3 ms` (Pillow CPU) | **`1.29 ms`** (`cv2.resize` OpenCV SIMD) | **19.6× faster** |
-| **Pixel Change Detection** | Full-frame diff | **`0.076 ms`** (`160×90` grayscale thumbnail MAE) | Virtually free |
-| **Browser/Electron Blank UIA** | Brave exposed **0 webpage DOM nodes** (only 25 chrome-bar buttons) | **Windows built-in WinRT OCR (`Windows.Media.Ocr`)** on native 1080p: **`156.0 ms`**, **115 crisp word boxes**, **0 MB download, 0 VRAM** | Solves browser/canvas blindness with zero RAM/VRAM model cost |
+| UIA | Electron IDE traversal, 468.2 ms | Batched Brave, 26.3 ms. Taskbar, 60.2 ms. | Different providers and content. The quotient 17.8 cannot establish a paired speedup. |
+| **Image Resize (1080p → 720p)** | `25.3 ms` (Pillow CPU) | **`1.29 ms`** (`cv2.resize` OpenCV SIMD) | 19.6× ratio for resize only. The later probe combined resize with JPEG encoding. |
+| Pixel change | Full-frame baseline unavailable | 160 × 90 grayscale thumbnail MAE, 0.076 ms | Scheduling hint only |
+| Brave viewport | 25 chrome buttons, no webpage nodes in this sample | 1080p WinRT OCR, 156.0 ms for 115 word boxes | More than the 100 OCR entries available to the model before deduplication |
 
-> [!IMPORTANT]
-> **Live OCR Resolution Finding:** Testing `Windows.Media.Ocr` at `1280×720` saved only `47 ms` (`109.1 ms` vs `156.0 ms`) **but introduced OCR typos** (`"Music"` → `"Musk"`). **Engineering Rule:** Always run `Windows.Media.Ocr` on the **native 1920×1080 frame** (or native active-window crop), and send the **1280×720** OpenCV-resized frame (`1.29 ms`) to the VLM!
+720p OCR took 109.1 ms in the same report and misread “Music” as “Musk”. Compare recognition quality and correct target selection on matched frames. Serializing 26.3 ms of UIA and 156 ms of OCR would already take 182.3 ms against a 175 ms target. That arithmetic is a planning warning, not a measured joint run.
 
----
+### December 26 comparison
 
-## Solution 1 — Overcoming Blank Browser UIA & Slow COM Traversals
+Warm UIA took 40.7 ms in Chrome and 41.2 ms in Brave. Dense English OCR took 184.6–204.5 ms for 407 words, with 4.2–6.7 ms preparation reported separately. Resize plus JPEG took 7.24 ms. Reproduce the same scene and separate provider time, preparation, encoding and queue waits before inferring a regression. Preserve the 40 ms and 175 ms targets.
 
-### Root Cause
-Brave/Chrome/Edge/Electron intentionally keep deep webpage accessibility trees OFF unless forced (which adds 300–800 MB RAM across tabs). Walking UIA nodes individually via Python COM causes hundreds of cross-process RPC round-trips (`468 ms`).
+Run UIA-only first where the tree and independent protection checks suffice. Compare it with conditional OCR and full visual proposals on the same synthetic scenes. For dense OCR, test whole-observation deadlines of 220 ms and 250 ms. Start the clock before queuing, pass each worker the remaining budget and discard late callbacks. Report target misses even when a longer deadline allows completion. Required evidence that arrives too late still blocks release.
 
-### Exact Implementation Recipe
-1. **Isolated COM MTA Thread + Bounded `IUIAutomation2` Timeouts + Batched `FindAllBuildCache` (~26 ms):**
-   * **Never call UIA from PySide6's STA UI thread** (triggers cross-process COM deadlocks) and **never accept Windows's default 20,000 ms `TransactionTimeout`** (a single hung tab or Explorer window freezes perception for 20 s!).
-   * Spawn a dedicated COM **Multi-Threaded Apartment (MTA)** worker thread (`CoInitializeEx(None, COINIT_MULTITHREADED)`), load `comtypes.client.GetModule("UIAutomationCore.dll")` once, query **`IUIAutomation2`**, and immediately clamp **`put_ConnectionTimeout(250)`** and **`put_TransactionTimeout(400)`**, wrapped in a `250 ms` async circuit breaker that falls back cleanly to WGC + WinRT OCR on hung windows.
-   * Build a `CreateCacheRequest()` requesting strictly 8 properties: `Name`, `ControlType`, `AutomationId`, `HelpText`, `ProcessId`, `BoundingRectangle`, `IsEnabled`, `IsOffscreen`, `IsPassword` (plus `Invoke`/`Value`/`Scroll` pattern availability), hard-excluding `ProcessId == os.getpid()`.
-   * Filter server-side with `CreateAndCondition(OrCondition(InteractiveControlTypes), IsOffscreen == False)` and call `root.FindAllBuildCache(TreeScope_Descendants, cond, cache_req)`.
-   * Read **only** `CachedName`, `CachedAutomationId`, `CachedBoundingRectangle`, `CachedIsPassword` (zero extra COM round-trips!).
-2. **Automatic WinRT OCR Fusion (`Windows.Media.Ocr`):**
-   * Whenever the active window is a browser/Electron/canvas app (or UIA returns `< 15` nodes inside the client area), run `OcrEngine.try_create_from_user_profile_languages()` asynchronously on the **native 1080p** BGRA buffer (`SoftwareBitmap.copy_from_buffer` + `recognize_async`) in parallel with image resize!
-   * Deduplicate OCR word/line boxes against UIA rects so the Brain receives a unified numbered element table (`#1..#N` from UIA + `@1..@M` from OCR clickable text!).
-3. **Optional `windows-capture` Per-Window WGC (`HWND`):**
-   * Use `WindowsCapture(window_hwnd=fg_hwnd, cursor_capture=True, draw_border=False, minimum_update_interval=0)` + `SetWindowDisplayAffinity(hud_hwnd, WDA_EXCLUDEFROMCAPTURE)` so our HUD is invisible to capture and capture targets only the active window.
+## 1. Perception and filtering
 
----
+Use a fixed consenting app, OS build, window size, DPI, language and accessibility state. Compare naive and batched traversal on **the same window**, requesting the same fields. Compare node identity, focus, supported patterns, popup and warning coverage before timing. Report misses and timeouts as well as latency.
 
-## Solution 2 — Overcoming "Dense Desktop Collapse" on 2B–4B VLMs (`ZoomClick`)
+1. Create the MTA worker and the 13-property cache in [11, subsystem 3](./11-system-and-subsystem-design.md). Test one in-flight request against a slow provider. A 250 ms caller deadline can leave work active beyond that turn.
+2. Compare broad and filtered `FindAllBuildCache` queries. Check that a clickable parent, custom editor, slider, virtualized list or scrolling pane survives. Measure focus, toolbar and popup calls separately.
+3. Verify [WinRT OCR package identity](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr?view=winrt-26100) and language packs. Compare no OCR, conditional OCR and OCR on all permitted frames. Unknown protection evidence blocks release. Label all sensitive words before model pruning. No cached route clearance.
+4. Start WGC only for permitted windows. Compare on-demand capture with warm sessions at a trial 33 ms minimum interval. Check [pool resizing](https://learn.microsoft.com/en-us/windows/uwp/audio-video-camera/screen-capture), session generation and stale callbacks. Repeat 100 rapid window switches as a smoke test inspired by [issue 124](https://github.com/NiiightmareXD/windows-capture/issues/124). A closure timeout disables vision until the worker is known to have exited.
 
-### Research Basis
-From **ZoomClick** (*"Zoom in, Click out: Unlocking and Evaluating the Potential of Zooming for GUI Grounding"*, ScreenSpot-Pro): training-free iterative zooming lifts compact 2B–7B VLMs dramatically on dense high-resolution desktops using four tunable parameters: **Pre-zoom**, **Depth ($D$)**, **Shrink Ratio**, and **Minimal Crop Size**.
+## 2. Grounding and crop refinement
 
-### Exact 3-Tier Grounding Hierarchy in AutoControl
-Never make a 2B/4B VLM guess raw pixel coordinates on a full 1080p screen when a deterministic target exists:
+Compare native IDs, OCR landmarks and 720p visual grounding on identical labels. Then compare no refinement, one 384 × 384 crop and a larger contextual crop. This changes the settings of [ZoomClick](https://arxiv.org/abs/2512.05941). Retain destination, dialog title and amount when scoring a cropped control. Refuse a changed target. Test 1 px windows, negative origins, mixed DPI, resize, occlusion and tiny icons. Report accepted error and abstention separately.
 
-1. **Tier 1 (Zero Vision Drift — ~30 ms):** Target is in batched UIA (`click #14`) or WinRT OCR (`click @22`) → click exact bounding-box center deterministically.
-2. **Tier 2 (Active-Window Frame):** For icon-only controls (no text, no UIA), capture **only the active `HWND`** (typically 1.5×–2× higher effective pixel density than full desktop) and let System 1 emit normalized `(x, y)` on the active window.
-3. **Tier 3 (Training-Free `ZoomClick` 1-Step Refinement, Depth $D = 1$):**
-   * Triggered automatically when the model emits `zoom <x> <y>` (or when System 1 confidence/target density indicates a tiny toolbar/tab icon `< 32×32 px`).
-   * Crop a **native-resolution 1:1 `384×384` px** patch (`crop_w = min(384, cap_w)`, `crop_h = min(384, cap_h)`, sliced in window-local `(crop_l - cap_left, crop_t - cap_top)` coordinates!) centered on `(x, y)` from the detached 1080p frame buffer.
-   * Re-query System 1 on just that crop (~196 visual tokens → **<150 ms** prefill!) and project the refined local coordinate `(x_local, y_local)` back into global physical screen space via `(crop_w - 1)` and `(crop_h - 1)`:
-     $$X_{\text{global}} = X_{\text{crop\_left}} + \text{round}\!\left(\frac{x_{\text{local}}}{1000} \cdot (W_{\text{crop}} - 1)\right), \quad Y_{\text{global}} = Y_{\text{crop\_top}} + \text{round}\!\left(\frac{y_{\text{local}}}{1000} \cdot (H_{\text{crop}} - 1)\right)$$
+Replay the [five grounding probes](./12-slice0-hardware-feasibility-results.md) as development cases. Parse the complete action and require exact target identity. Include `@1` versus `@17`, a reordered list and a missing correct ID. For the reported 11.4 px error, check whether the predicted point falls inside the intended control and whether the proposed action matches. Use [10](./10-methodology-intuitive-scientific-engineering.md) for the independent pilot.
 
----
+A raw 0–1000 integer grid cannot uniquely address every 1920 px position. The width-one fix uses `max(0, width - 1)` after validating a positive extent. Test global to local and inverse mapping for both axes, with aspect ratio, padding, rotation and crop metadata.
 
-## Solution 3 — Overcoming KV-Cache Invalidation, Hybrid State Drift & Silent Truncation (`llama-server` + `Qwen3.5`)
+### Preconditions for additional inference runs
 
-### Why `llama-server` Beats Ollama for AutoControl's Core Engine
-Both work through the same OpenAI-compatible HTTP client, **but `llama-server` gives us exact control over every bottleneck we uncovered**:
-1. **Hybrid Gated DeltaNet State Checkpointing & Parity Gate:** `Qwen3.5` mixes sparse full-attention layers (KV cache) with linear-attention **Gated DeltaNet** layers (`llama_memory_recurrent` fixed-size recurrent state). Recent `llama.cpp` releases checkpoint and restore **both** KV blocks and recurrent state slots when `--cache-prompt` is enabled on a single pinned slot (`id_slot: 0`). Because early hybrid builds had subtle recurrent-state drift bugs (dropped digits / silent re-prefill), **Slice 0 runs an automated Prefix-Cache Determinism Test** asserting both high `cached_tokens` reuse on Segments 1–2 AND output parity against a cold uncached pass.
-2. **Per-Step Dynamic GBNF Constrained Decoding (`MALVA` #2 & #6 = 0%):**
-   * On every **System 1 (`enable_thinking: false`)** request, pass a compact dynamically generated **GBNF `grammar`** containing only valid DSL verbs and the exact currently observed `#1..#N` UIA / `@1..@M` OCR indices. Token-level masking makes markdown-fence noise, invalid syntax, and out-of-range element ID hallucinations mathematically unrepresentable!
-3. **KV-Cache Quantization + High-Precision Vision Projector:**
-   * Quantize attention K/V cache to 8-bit (`-ctk q8_0 -ctv q8_0 -fa on`), cutting KV-cache VRAM in half with negligible accuracy impact.
-   * Keep the vision projector crisp (`--mmproj mmproj-BF16.gguf` or `Q8_0`, ~675 MB) so tiny UI text/icons never blur.
-4. **Hard System 1 / System 2 Thinking Budget Control:**
-   * System 1 calls pass `chat_template_kwargs: {"enable_thinking": false}` + dynamic GBNF grammar (zero `<think>` tokens → immediate line-by-line valid DSL streaming!).
-   * System 2 verification calls pass `enable_thinking: true` with **`--reasoning-budget 256`** and `--reasoning-budget-message "... finishing check."`, making infinite reasoning loops mathematically impossible!
-5. **Localhost Security Built In:**
-   * `--host 127.0.0.1 --port 8081 --api-key <256-bit-random-per-boot-token>` blocks browser CSRF and DNS rebinding (`CVE-2024-28224` / `CVE-2025-66414`).
+1. Run [synthetic checks](./13-engineering-and-verification.md) and verify [resource attribution](./03-hardware-and-models.md). Simulate missing readings, declining budget and failed startup first.
+2. Validate cancellation on a small disposable child, including launch failure, lost parent, inherited handle, hang and interrupted startup. Bound time, pending bytes, CPU concurrency and [committed memory](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-jobobject_extended_limit_information). Keep independent cancellation outside the worker job. [Job Objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) kill on last handle close when configured. Verify exit independently of notifications.
+3. Record an idle baseline and foreground workload. Admit a small CPU run first. Compare 4,096 positions with 8,192 only if each fits. Repeat the reported 4B trial when admitted. Compare 2B independently if a verified model and projector are available. Never force OS exhaustion or change global GPU settings.
+4. Compare additional isolated workers against the three-process baseline. Include private commit, simultaneous residency, frame copies, queue age, UI latency, STOP and recovery after worker loss. Select the least expensive topology meeting the failure boundaries. [Prior probes](./12-slice0-hardware-feasibility-results.md) cannot replace these checks.
 
-### Exact Recommended `llama-server` Launch Command (RTX 4050 6 GB)
-```powershell
-D:\Models\AutoControl\bin\cuda\llama-server.exe `
-  -m D:\Models\AutoControl\weights\Qwen3.5-4B-Q4_K_M.gguf `
-  --mmproj D:\Models\AutoControl\weights\mmproj-Qwen3.5-4B-BF16.gguf `
-  --host 127.0.0.1 --port 8081 --api-key $env:AUTOCONTROL_TOKEN `
-  -ngl 99 -fa on -c 8192 -np 1 --no-mlock `
-  -ctk q8_0 -ctv q8_0 `
-  --cache-prompt --jinja `
-  --reasoning-budget 256 `
-  --reasoning-budget-message "... budget reached, output final command."
-```
-*(Unpack both `llama-b*-bin-win-cuda-12.4-x64.zip` and `cudart-llama-bin-win-cuda-12.4-x64.zip` into `bin\cuda\`, and `llama-b*-bin-win-cpu-x64.zip` into `bin\cpu\` so `ggml_backend_load_all()` never loads `ggml-cuda.dll` on battery! Quiet Mode / `<4.8 GB` VRAM swaps weights to `Qwen3.5-2B-Q4_K_M.gguf`; Battery Mode skips NVML and launches `D:\Models\AutoControl\bin\cpu\llama-server.exe -m D:\Models\AutoControl\weights\Qwen3.5-0.8B-Q4_K_M.gguf -t 6 -fa on -c 8192 -np 1 -ctk q8_0 -ctv q8_0 --no-mlock --cache-prompt --jinja --reasoning-budget 256` so the RTX 4050 stays continuously in `0 W` `D3cold`!)*
+## 3. Slice 0 inference protocol
 
-### Strict Cache-Preserving Prompt Layout (Zero Prefix Thrash)
-* **Never put timestamps or mutating ledgers in the prefix!**
-* **Segment 1 (Immutable Static Prefix):** System rules + compact DSL syntax (100% cache hit every turn!).
-* **Segment 2 (Immutable Task Trunk):** Original clean user goal + clean capability bounds (cache hit across the whole task!).
-* **Segment 3 (Epoch-Batched Action Log):** Append-only text summaries of completed steps (`~35 tokens/step`). Only strip/rebuild once per **8–10 turns** (an "epoch") rather than mutating Turn 2 on every single step!
-* **Segment 4 (Volatile Suffix — ALWAYS Last):** Current `AuthLedger` state + live UIA/OCR table + current downscaled frame (`1280×720`) + client-side hard token check (`total_tokens <= num_ctx - 512`) so silent truncation **never** happens!
+### Candidate profiles
 
----
+Record the release tag, commit, DLL and weight hashes, command arguments without secrets, GPU driver, help output and actual backend. Use separate CUDA and CPU directories. The following argument sets are **experiments** for a verified build. Supply exact model paths, matching projector for visual runs and the authenticated session boundary in chapter 11. Do not start an unauthenticated fallback. The b13721 CPU trial rejected `--no-mlock`. Omit it. Confirm available flags for each executable independently. No complete launch command was archived with the scorecard.
 
-## Solution 4 — Overcoming the 2.5 GB Free RAM Crunch, Shared GPU Spill & Thermal-Acoustic Physics
+| Trial | Core arguments | Purpose |
+|---|---|---|
+| AC visual trial | `-m <4B-or-2B> --mmproj <matching-projector> -ngl 99 -c 8192 -np 1 -fa on -ctk q8_0 -ctv q8_0` | Confirm actual offload, image path, memory and task accuracy |
+| AC fidelity pair | Same model and images, `-ctk f16 -ctv f16` for both `-fa on` and `-fa off` | Compare attention settings with cache type held fixed |
+| AC fallback candidate | `-fa off -ctk q8_0 -ctv f16` if supported | Reduce memory relative to all-f16 and validate independently |
+| Battery trial | CPU executable, `-m <0.8B> -ngl 0 -t 6 -c 4096 -np 1` without projector | First test the smaller unverified context. Text-only requests and CPU energy, then compare against the reported 976.6 MB at 8,192 on a matched run if admitted |
 
-### Three Critical Windows Memory & Power/Acoustic Traps
-1. **NVIDIA WDDM Shared GPU Memory Spill:** By default, if `llama-server` exceeds your 5.42 GB free dedicated VRAM by even 100 MB, Windows silently spills tensors across PCIe into your **2.5 GB free System RAM**—causing 15× slowdown and OOM crashes.
-   * **Fix 1 (One-Time Driver Setting):** Open **NVIDIA Control Panel → Manage 3D Settings → Program Settings → add `llama-server.exe` (or `ollama.exe`) → `CUDA - Sysmem Fallback Policy` → `Prefer No Sysmem Fallback`**. Now over-allocation fails fast cleanly instead of freezing Windows!
-   * **Fix 2 (Live `pynvml` + `GetSystemPowerStatus` Watchdog & Battery `D3cold` Preservation):** Before loading/switching models, query `nvmlDeviceGetMemoryInfo().free` and AC power state:
-     * **AC Power + `free_vram >= 4,800 MB`** → allow **`Qwen3.5-4B`** (`-c 8192`) on RTX 4050 CUDA.
-     * **AC Power + Quiet Mode OR `2,600 <= free_vram < 4,800 MB`** → auto-select **`Qwen3.5-2B`** (`-c 8192`, ~2.4 GB VRAM, ~half the memory-bandwidth heat/energy per token!).
-     * **Battery Power (Preserve `0 W` `D3cold` on RTX 4050!):** Check Win32 `GetSystemPowerStatus()` **before** querying NVML (`nvmlDeviceGetMemoryInfo()` wakes the PCIe bus!). Default on battery to **`bin\cpu\llama-server.exe`** (isolated directory with zero `ggml-cuda.dll`!) running **`Qwen3.5-0.8B` text-only** (~0.7 GB RAM, Ryzen 7 7840HS CPU AVX-512 `-t 6`, ~60–90+ tok/s) over batched UIA + WinRT OCR, keeping the RTX 4050 continuously asleep at `0 W` unless the user explicitly enables *Battery Visual Boost*.
-     * **`free_vram < 2,600 MB` (e.g., user launched a game)** → pause VLM & switch to **UIA-only / Guide standby** without touching VRAM!
-2. **The Coupled Thermal-Acoustic Feedback Loop (Fan Roar Kills Internal Mic SNR):**
-   * Running sustained 80–100 W GPU bursts ramps laptop fans to 45–52 dBA within ~15 seconds—directly beside the pinned internal microphone array (Solution 5), degrading `Moonshine-Tiny` accuracy right as the user speaks!
-   * **Fix:** Keep routine steps on Rungs 1–3 (0 W GPU or sparse text-only bursts), offer a **Quiet / Eco Mode** preferring `Qwen3.5-2B`, and track `Joules / task` alongside latency.
-3. **`--no-mmap` vs `mmap` on Tight System RAM (16 GB Host / 2.5 GB Free):**
-   * On **Windows with `-ngl 99` (100% GPU offload)** and tight 2.5 GB free RAM, avoid `--no-mmap` if it causes a full-file RAM buffer spike during load; keep standard `mmap` (with `--no-mlock`) so Windows can release clean file-backed pages immediately after CUDA copies tensors into VRAM—and verify exact Task Manager Working Set in our benchmark!
-   * Keep AutoControl's entire host daemon (`Python` + `sherpa-onnx Moonshine-Tiny` ~70–150 MB + `PySide6-Essentials` HUD ~60–90 MB) strictly under **~350–450 MB RAM**, zero-padding rolling STT slices to **5 fixed sample buckets** (`1s, 2s, 4s, 8s, 15s`) on the prebuilt Windows `sherpa-onnx` wheel (and `DisableMemPattern()`/`DisableCpuMemArena()` in custom Android JNI) to eliminate ONNX Runtime dynamic-shape arena growth!
+Do not combine `-fa off` with a quantized V cache. The inspected [initializer](https://github.com/ggml-org/llama.cpp/blob/master/src/llama-context.cpp#L4608-L4617) rejects it. The [multimodal server path](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/server-context.cpp#L1271) also receives the attention setting. [Issue 29629](https://github.com/ggml-org/llama.cpp/issues/29629) concerns other configurations. Measure actual target accuracy and maximum drift against ground truth. Median pairwise drift on ten images alone cannot detect rare large errors.
 
----
+### Wire checks and grammar
 
-## Solution 5 — Overcoming Bluetooth HFP Audio Destruction & Acoustic Prompt Injection
+Use the [server reference](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) and captured help for that exact executable. Omit unsupported arguments. Verify the properties object and request fields in 11. Load an image canary on AC. Confirm the text-only profile rejects image work. Exercise disabled thinking with grammar, enabled thinking without grammar, conflicting budgets, empty response and truncation. An upstream [grammar report](https://github.com/ggml-org/llama.cpp/issues/20345) justifies regression tests. Measure time to a complete validated command.
 
-### Exact Windows Audio Pipeline Rules
-1. **Default = Push-to-Talk (`Ctrl+Shift+Space`) — Mic Handle Closed When Idle:**
-   * Zero open mic stream when idle → **0% acoustic prompt injection risk**, **0% Bluetooth HFP degradation**, **0% conflict with Discord/Zoom/WhatsApp calls**.
-2. **Hard Device-Filtering (Prevents Bluetooth HFP Profile Switch Forever):**
-   * At startup, enumerate `sounddevice.query_devices()` and **explicitly exclude** any input device whose name/hostapi matches `"Hands-Free"`, `"HFP"`, `"AG Audio"`, or Bluetooth transport.
-   * Pin capture strictly to the **laptop's built-in internal mic array** (or a wired/USB mic), leaving Bluetooth headphones 100% on **Stereo A2DP Playback**!
-3. **Optional Hands-Free Mode (Hardened):**
-   * Gate STT behind **`openWakeWord`** (~2 MB model, ~45 MB RAM total on CPU, 80 ms chunks at 16 kHz) on the pinned internal mic.
-   * Run a lightweight **WASAPI loopback energy gate / WebRTC AEC** check (`pyaudiowpatch`): if loud laptop speaker playback is active, apply AEC (or raise wake-word threshold) so YouTube/ad audio cannot self-trigger commands!
-4. **Voice Model Choice:**
-   * Default: **`sherpa-onnx-moonshine-tiny-en-int8`** (~26 MB on disk, ~70–150 MB RAM, ultra-low TTFT).
-   * Accented / Multilingual switch: **`sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8`** (~150 MB disk, ~20 ms non-autoregressive chunk latency).
+Keep the six successful grammar and log-probability combinations separate from the 240 structural checks below. Repeat invalid-grammar rejection, forced output, changed labels and extra-line rejection. Use one example per line. Reject the pipe character in a Guide label even if encoded. Preserve it when an authorized literal field value requires it. Recheck the 144-token hit and System 2 `cache_n = 169` against cold decisions on new images.
 
----
+The supplied Python grammar prototype produced 240 reachable graphs across three modes, two platforms, two vision states, five valid native/edit/scroll presence patterns, OCR and file flags. Repeat with sparse IDs and maxima 80 native and 100 OCR. The two sweeps reached 2,258 and 4,915 UTF-8 bytes respectively. Neither proves native acceptance. Test the exact grammar compiler, selected-token probability alignment and parser together. Verify that `#1` button, `#2` editor and `#3` scroll pane yield distinct eligible sets.
 
-## Solution 6 — Overcoming Standalone Android 14–16 Bottlenecks
+### Memory arithmetic and checkpoints
 
-| Android Bottleneck | Verified Engineering Solution |
-| :--- | :--- |
-| **Android 14–16 `MediaProjection` per-session consent popup** | **Drop `MediaProjection` as primary capture!** Use **`AccessibilityService.takeScreenshot(Display.DEFAULT_DISPLAY, ...)`** (Android 11–16): **zero popup after initial Accessibility enablement**, silent event-driven capture (throttled strictly to on-demand ≤1 Hz), AND returns **`ERROR_TAKE_SCREENSHOT_SECURE_WINDOW`** natively on `FLAG_SECURE` screens—giving us an OS-enforced banking/password auto-pause! |
-| **Mobile GPU/NPU decoding & thermal throttling (43–45°C in 2–3 min)** | 1. **Accessibility-tree-only text mode first** (`Qwen3.5-0.8B` or `2B` without vision encoder) + compiled `ExecDroid`-style AEP macros.<br>2. Use **`llama.cpp` with `GGML_CPU_KLEIDIAI=ON`** (ARM I8MM/SME2 microkernels: 14–25+ tok/s with better thermal stability than Adreno/Mali) OR **`ggml-vulkan`** (~15–30 tok/s).<br>3. Monitor Android **`PowerManager.currentThermalStatus`**: at `THERMAL_STATUS_MODERATE/SEVERE`, automatically reduce `n_threads` to efficiency cores and pause speculative steps.<br>4. Use `use_mmap = true`, `use_mlock = false`, `n_ctx = 4096`, and call `nativeUnloadModel()` on `90 s` idle to keep Android `lmkd` happy. |
-| **ONNX STT memory creep on Android** | Enable `sess_opts.DisableMemPattern()` and `sess_opts.DisableCpuMemArena()` in `sherpa-onnx` Android JNI so repeated voice sessions stay pinned at ~80–120 MB instead of creeping to 1 GB+. |
-| **OEM Background Killers (Samsung/Xiaomi/OnePlus)** | Dedicated onboarding wizard checking `PowerManager.isIgnoringBatteryOptimizations()` and deep-linking to OEM battery exemption + Restricted Settings (`App Info → ⋮ → Allow restricted settings`). |
-| **Optional Zero-Cloud Home LAN Superpower (Phase 2.5)** | When on home Wi-Fi / private Tailscale mesh, Android client connects to an opt-in **mTLS / Bearer-authenticated proxy inside `CoreHostProc`** (while `llama-server` stays bound strictly to `127.0.0.1:8081`) → 5× faster `Qwen3.5-4B` inference with ~0% phone thermal drain; seamlessly falls back to on-device `llama.cpp` when leaving home! |
+For the [4B configuration](https://huggingface.co/Qwen/Qwen3.5-4B/blob/main/config.json), eight full-attention layers × 8,192 positions × four KV heads × 256 elements times combined K/V bytes per element give 136 MiB for two q8_0 caches (34/32 bytes each), 196 MiB for q8_0 K plus f16 V and 256 MiB for both f16. This excludes padding, runtime allocations and recurrent layers.
 
----
+A float32 recurrent estimate is `24 × (32 × 128² + 3 × 8192) × 4 = 52,690,944` bytes or 50.25 MiB per state under those assumptions. Inspect [serialization](https://github.com/ggml-org/llama.cpp/blob/master/common/common.cpp#L2790-L2805) and [host storage](https://github.com/ggml-org/llama.cpp/blob/master/common/common.h#L1274-L1289). Measure active device state, saved host vectors and prompt cache separately. Do not charge every checkpoint to VRAM or treat `--cache-ram` as a whole-process cap.
 
-## Solution 7 — Overcoming Windows Input, Silent Hook Death, AV Heuristics & Dynamic UI Edge Cases
+Compare a cold control, defaults, and `-ctxcp 4` versus `-ctxcp 8` with `-cms 256 --cache-ram 512` if supported. [Placement logic](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/server-context.cpp#L4438-L4519) has user-boundary, batch and multimodal conditions. Minimum spacing neither schedules periodic checkpoints nor predicts a zero hit rate. Trace actual creation, restoration, positions, bytes, tokens recomputed and time. Compare cold and warm logits at fixed positions and resulting actions for replay, prefix edit, history append, new image, crop, shadow and recovery. A positive `cache_n` alone proves too little. Include [drift](https://github.com/ggml-org/llama.cpp/issues/21681) and [invalidation](https://github.com/ggml-org/llama.cpp/issues/24055) cases.
 
-1. **GIL-Free Kill-Switch via `WM_INPUT` Raw Input + `RegisterHotKey` (Eliminates Silent `WH_KEYBOARD_LL` Unhooking):**
-   * Running `WH_KEYBOARD_LL` / `WH_MOUSE_LL` in Python risks Windows silently unhooking the callback after `LowLevelHooksTimeout` (~300–1000 ms) during any GIL/GC pause—and triggers Defender keylogger heuristics.
-   * Instead, run a lightweight, GIL-free **Windows Raw Input (`WM_INPUT` with `RIDEV_INPUTSINK` on an `HWND_MESSAGE` window) + `RegisterHotKey` + `100 Hz` `GetCursorPos()`** watchdog (`win32_watchdog.py`). It is asynchronous (never freezes system input, never silently unhooked), uses 128-byte cache-line-split `WatchdogShm` single-writer counters `(watchdog_epoch, core_epoch)` + `dwExtraInfo = 0x0A070C72` provenance + Precision-Touchpad-safe `> 60 px` cursor drift when `armed_state == 1`, and signals Win32 `HaltEvent` (`< 15 ms` P99).
-2. **Guaranteed No Stuck Modifier Keys on Abort:**
-   * Every abort path (`Esc×2`, hardware mouse displacement > 60 px, voice `"stop"`, TOCTOU `HWND` mismatch) immediately calls a single atomic `release_all_modifiers()` helper sending `KEYEVENTF_KEYUP` for `VK_LCONTROL`, `VK_RCONTROL`, `VK_LMENU`, `VK_RMENU`, `VK_LSHIFT`, `VK_RSHIFT`, `VK_LWIN`, `VK_RWIN`.
-3. **Layout-Independent Text Injection & Unicode Fallback:**
-   * Use UIA `ValuePattern.SetValue` first; fall back to Win32 `SendInput` with `KEYEVENTF_UNICODE` (never touches system clipboard, immune to non-US keyboard layouts; verify non-Latin/surrogate-pair behavior per app).
-4. **Hover & Virtualized List Handling:**
-   * Support explicit `hover <x> <y>` / `hover #<id>` in the DSL (both for menus/tooltips and for revealing tooltips on unlabeled icon-only buttons before confirming!) and instruct System 2 to issue bounded `scroll` + re-observe passes (max 3 scrolls) when searching lists (Excel, Explorer, Discord, Android `RecyclerView`) before concluding an item is absent.
-5. **Anti-Cheat, Fullscreen Games & AV/EDR Packaging:**
-   * Auto-suspend capture, Raw Input watchers, and `llama-server` whenever `SHQueryUserNotificationState == QUNS_RUNNING_D3D_FULL_SCREEN` or kernel anti-cheat services (`vgk`, `EasyAntiCheat`, `BEDaisy`) / denylisted game executables are active.
-   * Avoid unsigned `PyInstaller` bundles (heavy Defender heuristic triggers when combined with `SendInput` + screen capture); prefer **Nuitka** native compilation + Authenticode signing for any distributed builds.
+### Multimodal accounting
 
----
+For an effective stride of 32 px, compare calculated grid counts with actual [image chunks](https://github.com/ggml-org/llama.cpp/blob/master/tools/mtmd/mtmd.h). [Resize rounding and pixel limits](https://github.com/ggml-org/llama.cpp/blob/master/tools/mtmd/mtmd-image.cpp#L848-L870) can change results.
 
-## Solution 8 — 3-Tier Evaluation, Conformal Calibration & Flight Recorder
+| Input | Nearest-even estimate before clamps | Note |
+|---|---:|---|
+| 384 × 384 | 144 | Smaller edge crops can differ |
+| 540 × 1200 | 646 | Assumes 544 × 1216 grid |
+| 1280 × 720 | 880 | Half-up gives 920 at 736 px. The reported request counted 882 tokens. |
+| 1920 × 1080 | 2,040 | Confirm pixel caps before using |
 
-Built into `tests/bench/` (`tests/unit/`, `tests/replay/`, `tests/security/`) from Milestone 1.1 onward (eliminating small-sample noise and Goodhart overfitting on toy apps; authoritative layout in [11-system-and-subsystem-design.md](./11-system-and-subsystem-design.md)):
-* **Tier A — Fast CI Smoke & Latency Regression (10 tasks):** Notepad, Calculator, sandboxed File Explorer, local static HTML (WinRT OCR + Brave chrome UIA), tiny-icon zoom test. Runs on every commit to guard P50/P95/P99 latency, VRAM, RAM, and KV-cache parity.
-* **Tier B — Stratified Real-World Benchmark (40–50 tasks):** Covers Win32, Electron (VS Code/Discord), dynamic Brave React SPAs, File Explorer batch ops, PDFs, Office, and multi-app handoffs—scored with **paired McNemar's test & 95% bootstrap CIs** so `H1`–`H4` ablations are statistically valid.
-* **Tier C — Perturbation, Calibration & Security Suite (20 tasks):** DPI flips (`100%`/`125%`/`150%`), window resizes, dark/light themes, sudden toast popups, slow loads, and `T1`–`T12` attacks from [05-safety-and-security.md](./05-safety-and-security.md).
-* **Split Conformal Click Calibration (Collected in Slice 2 Guide Mode):** Fit temperature scaling + conformal quantile $\hat{q}_{1-\alpha}$ over ~200 labeled real-app clicks before trusting 4-bit `logprobs` as a `ZoomClick` or confirmation trigger.
-* **Event-Sourced Ring-Buffer Flight Recorder & Offline Replay Simulator:** Records redacted UIA/OCR snapshots, prompt hashes, `logprobs`, Policy Shield decisions, and `SendInput` payloads in memory (flushed on error/opt-in) so real failures replay deterministically offline in milliseconds.
-* **Structured Per-Step JSONL Telemetry:** Logs `capture_ms`, `resize_ms`, `uia_ms`, `ocr_ms`, `prefill_ms`, `decode_ms`, `shield_ms`, `total_ms` (P50/P95/P99), `vram_used_mb`, `ram_rss_mb`, `gpu_watts_joules`, `kv_cache_hit`, and `pass/fail`.
+The 880 estimate counts grid positions, while the December 26 probe reported 882 image tokens for one 720p request. Inspect the exact resized dimensions, template boundaries and chunk counts before assigning the difference. Never hard-code 880, 882 or the older 1,280 estimate for admission.
+
+One hypothetical 16-head fp16 square score tensor costs 378.125 MiB at 3,520 patches, 413.281 MiB at 3,680. These are arithmetic examples. Profile actual scratch allocations. Reserve delimiters, rendered history, images, recovery and completion tokens. Text tokenization alone cannot size the visual request.
+
+## 4. Host memory, scheduling and power
+
+* Two owned 1080p BGRA slots cost 15.82 MiB. An overlapping WinRT input buffer and [deep bitmap copy](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.imaging.softwarebitmap.createcopyfrombuffer?view=winrt-26100) bring that to 31.64 MiB before JPEG history and scratch. At 4K two slots alone are 63.28 MiB. Charge copies once, budget before resizing and drop arrivals while both slots are borrowed.
+* Test cold, warm, mixed peak, post-idle and swap workloads. Sample the [working set and private commit](https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-process_memory_counters_ex) of all processes simultaneously. Track GPU budget and residency, page faults, thread count and queue age. Reassess with voice and history active. Compare a native HUD only if measured Qt costs justify it.
+* Distinguish pre-load headroom from post-load growth. Record GPU allocation failure and [system memory fallback](https://nvidia.custhelp.com/app/answers/detail/a_id/5490). Test orderly downgrade, cooldown and failure with no compatible model. Never cycle reloads on a fixed post-load free-memory threshold.
+* Compare power with AutoControl disabled, text-only and visual. Test unplug during inference, resume and external display. [D3cold](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/supporting-d3cold-in-a-driver) depends on drivers and platform. Inspect actual adapters. Do not overwrite a shared Python graphics preference. Setting [Qt Quick](https://doc.qt.io/qt-6/qtquick-visualcanvas-adaptations.html) to software does not control the WGC adapter. The CPU probe recorded 171 → 171 MiB, P8 and 1.84 W. Use platform power traces and a control for monitoring-induced wakeups before claiming device power-off.
+
+## 5. Speech experiments
+
+Repeat the reported Moonshine-Tiny English INT8 probe with sherpa-onnx 2.0.4 first. Verify the exact model, wheel, VAD and token files. Compare an 8 s cap with the five-bucket 15 s configuration on matched utterances. Log refusals above each cap. No resource reduction has been measured for the shorter cap. Exclude loopback and pseudo-inputs such as Stereo Mix and PC Speaker. Verify the actual endpoint and user-selected route, including Bluetooth mode changes.
+
+For a separate comparison use PTT on release. Compare optional [keyword spotting](https://github.com/k2-fsa/sherpa-onnx/blob/master/sherpa-onnx/python/sherpa_onnx/keyword_spotter.py) with separate [Moonshine v2](https://github.com/k2-fsa/sherpa-onnx/blob/master/sherpa-onnx/python/sherpa_onnx/offline_recognizer.py#L1612-L1667) decoding. The following are older comparison references. Verify the [2.0.0 release](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v2.0.0), [wheel](https://pypi.org/project/sherpa-onnx/2.0.0/#files), model files, VAD, tokens, languages and licenses in the chosen build.
+
+Compare unpadded input with 1, 2, 4, 8 and 15 second buckets at 16 kHz mono. Reject overlong commands without partial execution. A 15 s to 1.5 s float32 payload reduction saves only 0.824 MiB. Profile the native graph and decoders. Test all four combinations of `EnableCpuMemArena` and `EnableMemPattern` via the verified [session configuration](https://github.com/k2-fsa/sherpa-onnx/blob/master/sherpa-onnx/csrc/session.cc#L121-L144). [Issue 4138](https://github.com/k2-fsa/sherpa-onnx/issues/4138) observed a Linux CTC workload with 180 s audio. Its retention and timing do not establish Windows behavior.
+
+The earlier report sampled 0.00 MB growth at iterations 10, 25 and 50. Its 82.6 ms mean across 1–15 s and 245 ms maximum describe decoding under that workload. They do not measure keyword detection or physical STOP.
+
+Across 500 decodes record peak RSS, drift after warm-up, retained memory by shape, errors, cold initialization and stop latency under inference load. Treat +10 MB drift as a proposed investigation threshold. Test accents, playback, silence, clipping, call interference and microphone removal. Include tab and newline stop phrases from chapter 11. Distinguish lexical matches from detected utterances.
+
+## 6. Android device trials
+
+Compare a local service and in-process test fixture on supported hardware. [BIND_NOT_FOREGROUND](https://developer.android.com/reference/android/content/Context#BIND_NOT_FOREGROUND) influences scheduling and can still raise memory priority. Exercise service loss and host loss separately. [AIDL](https://developer.android.com/develop/background-work/services/aidl) is synchronous by default. Keep long work off the main thread, bound pending requests and use a descriptor for images exceeding an explicit byte limit. [Binder's approximately 1 MB transaction buffer](https://developer.android.com/reference/android/os/TransactionTooLargeException) is shared across transactions. Serialize model access and synchronize [death callbacks](https://developer.android.com/reference/android/os/IBinder.DeathRecipient). Check cold rebind and cancellation while decoding.
+
+For every screenshot attempt enforce the 1,000 ms product minimum, even after error 3. A 400 ms retry can be 600 ms early. Close the buffer from the moment of acquisition, including [wrapping exceptions](https://developer.android.com/reference/android/graphics/Bitmap#wrapHardwareBuffer(android.hardware.HardwareBuffer,%20android.graphics.ColorSpace)). A 1080 × 2400 software copy is 9.89 MiB in addition to 2.47 MiB at 540 × 1200. Compress off the main thread. Track file descriptors across 200 captures, rotation, cancellation and late callbacks.
+
+Exercise [thermal states](https://developer.android.com/reference/android/os/PowerManager#THERMAL_STATUS_SHUTDOWN), native unloading after 90 s idle as a trial, a sustained 30-minute workload and cooling hysteresis. Test int8 keywords and fp32 recognition independently. [Issue 3845](https://github.com/k2-fsa/sherpa-onnx/issues/3845) has limited device and model coverage. Check [memory growth](https://github.com/k2-fsa/sherpa-onnx/issues/3979) on the actual AAR.
+
+## 7. Hardware interruption and input
+
+Run [T1–T12](./05-safety-and-security.md) on the capabilities present. Include physical keyboard, mouse and touchpad, stalled message pump, registration failure, repeated stop during reset, partial text, delayed modal Invoke and a user-held modifier. A successful synthetic event test checks plumbing only. Track dispatch, cleanup and unresolved effects independently.
+
+## 8. Reporting
+
+For each run store artifact IDs, fixture, task, timestamps, observed and expected decisions, completion, failures and resource peaks. Exclude raw content from routine traces. Use separate synthetic fixtures for deterministic replay. Follow [chapter 10](./10-methodology-intuitive-scientific-engineering.md) for paired studies, calibration and holdout criteria. Publish both successful and refused cases. A skipped profile remains unavailable.
