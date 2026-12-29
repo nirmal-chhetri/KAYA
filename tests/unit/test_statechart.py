@@ -282,3 +282,19 @@ class StatechartTests(unittest.TestCase):
         ):
             sc3 = _drive_to_state(RuntimeState.HALTED)
             self.assertEqual(sc3.step_batch(order).snapshot.state, RuntimeState.IDLE)
+
+    def test_outcome_uncertain_requires_matching_unresolved_operation_id(self) -> None:
+        sc = _drive_to_state(RuntimeState.SETTLE_VERIFY)
+        self.assertEqual(sc.snapshot.unresolved_operations, frozenset({"op-1"}))
+
+        missing_id = sc.step(TransitionEvent(K.OUTCOME_UNCERTAIN))
+        self.assertEqual(missing_id.snapshot.state, RuntimeState.SETTLE_VERIFY)
+        self.assertEqual(missing_id.ignored_events, (K.OUTCOME_UNCERTAIN,))
+
+        wrong_id = sc.step(TransitionEvent(K.OUTCOME_UNCERTAIN, operation_id="op-UNKNOWN"))
+        self.assertEqual(wrong_id.snapshot.state, RuntimeState.SETTLE_VERIFY)
+        self.assertEqual(wrong_id.ignored_events, (K.OUTCOME_UNCERTAIN,))
+
+        matched = sc.step(TransitionEvent(K.OUTCOME_UNCERTAIN, operation_id="op-1"))
+        self.assertEqual(matched.snapshot.state, RuntimeState.RECONCILING)
+        self.assertEqual(matched.applied_events, (K.OUTCOME_UNCERTAIN,))

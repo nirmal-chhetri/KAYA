@@ -661,6 +661,9 @@ class OrchestratorStatechart:
                 self._state = RuntimeState.SYS2_RECOVER
                 return True
             if kind is TransitionEventKind.OUTCOME_UNCERTAIN:
+                op_id = event.operation_id
+                if op_id is None or op_id not in self._unresolved_ops:
+                    return False
                 self._state = RuntimeState.RECONCILING
                 return True
             return False

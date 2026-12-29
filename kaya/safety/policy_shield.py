@@ -41,6 +41,7 @@ from kaya.core.schemas import (
     EffectLevel,
     ExecutionMode,
     ObservationBundle,
+    RectPhys,
 )
 from kaya.safety.ledger import (
     AuthLedger,
@@ -149,6 +150,15 @@ _FS_PATH_KEYS_BY_OP: Mapping[str, tuple[str, ...]] = MappingProxyType(
         "rename": ("src", "dst"),
         "trash": ("path",),
         "write": ("path",),
+    }
+)
+_FS_MUTATING_OPS: frozenset[str] = frozenset({"move", "copy", "rename", "trash", "write"})
+_EFFECTFUL_TARGET_VERBS: frozenset[ActionVerb] = frozenset(
+    {
+        ActionVerb.CLICK,
+        ActionVerb.SET,
+        ActionVerb.HOVER,
+        ActionVerb.SCROLL,
     }
 )
 
@@ -1098,13 +1108,43 @@ def _check_fs_content(content: str) -> str | None:
     return None
 
 
+def _rects_colocated(a: RectPhys, b: RectPhys) -> bool:
+    """Return True when two rects share >= 50% of the smaller rect's positive area."""
+    area_a = a.width * a.height
+    area_b = b.width * b.height
+    if area_a <= 0 or area_b <= 0:
+        return False
+    inter_w = min(a.right, b.right) - max(a.left, b.left)
+    inter_h = min(a.bottom, b.bottom) - max(a.top, b.top)
+    if inter_w <= 0 or inter_h <= 0:
+        return False
+    inter_area = inter_w * inter_h
+    return 2 * inter_area >= min(area_a, area_b)
+
+
+def _primary_node_identifier(node: AffordanceNode) -> str:
+    """Return the normalized primary identifier: name -> automation_id -> help_text."""
+    return (
+        normalize_for_comparison(node.name)
+        or normalize_for_comparison(node.automation_id)
+        or normalize_for_comparison(node.help_text)
+    )
+
+
 def _path_within_approved_roots(
     parsed_path: tuple[str, tuple[str, ...]],
     approved_roots: tuple[tuple[str, tuple[str, ...]], ...],
+    *,
+    strict_descendant: bool = False,
 ) -> bool:
     p_drive, p_segs = parsed_path
     for r_drive, r_segs in approved_roots:
-        if p_drive == r_drive and len(p_segs) >= len(r_segs) and p_segs[: len(r_segs)] == r_segs:
+        if p_drive != r_drive or p_segs[: len(r_segs)] != r_segs:
+            continue
+        if strict_descendant:
+            if len(p_segs) > len(r_segs):
+                return True
+        elif len(p_segs) >= len(r_segs):
             return True
     return False
 
@@ -1501,6 +1541,11 @@ class PolicyShield:
                         ),
                     )
 
+            check_exact_dup = proposal.verb in _EFFECTFUL_TARGET_VERBS
+            node_primary_id = _primary_node_identifier(node) if check_exact_dup else ""
+            node_auto_norm = (
+                normalize_for_comparison(node.automation_id) if check_exact_dup else ""
+            )
             for other in observation.nodes:
                 if other.ref == node.ref:
                     continue
@@ -1511,6 +1556,28 @@ class PolicyShield:
                         PolicyDecisionKind.HANDOFF,
                         "ambiguous_duplicate_target",
                         detail=f"target {node.ref!r} collides with lookalike node {other.ref!r}",
+                    )
+                if check_exact_dup and node_primary_id:
+                    if _primary_node_identifier(other) != node_primary_id:
+                        continue
+                    if other.source != node.source and _rects_colocated(
+                        node.rect_phys, other.rect_phys
+                    ):
+                        continue
+                    other_auto_norm = normalize_for_comparison(other.automation_id)
+                    if (
+                        node_auto_norm
+                        and other_auto_norm
+                        and node_auto_norm != other_auto_norm
+                    ):
+                        continue
+                    return _decide(
+                        PolicyDecisionKind.HANDOFF,
+                        "ambiguous_duplicate_target",
+                        detail=(
+                            f"target {node.ref!r} shares duplicate identifier "
+                            f"with node {other.ref!r}"
+                        ),
                     )
 
         # Step 4 already computed exact effect_level and canonical action_digest above.
@@ -1586,8 +1653,22 @@ class PolicyShield:
                 if root_err is None and parsed_root is not None:
                     approved_roots.append(parsed_root)
             approved_tuple = tuple(approved_roots)
+            is_mutating_fs = proposal.fs_op in _FS_MUTATING_OPS
+            if (
+                is_mutating_fs
+                and approved_tuple
+                and any(p in approved_tuple for p in parsed_fs_paths)
+            ):
+                return _decide(
+                    PolicyDecisionKind.DENY,
+                    "fs_root_mutation_forbidden",
+                    detail="mutating fs operation cannot target an approved root directory",
+                )
             if not approved_tuple or any(
-                not _path_within_approved_roots(p, approved_tuple) for p in parsed_fs_paths
+                not _path_within_approved_roots(
+                    p, approved_tuple, strict_descendant=is_mutating_fs
+                )
+                for p in parsed_fs_paths
             ):
                 return _decide(
                     PolicyDecisionKind.HANDOFF,

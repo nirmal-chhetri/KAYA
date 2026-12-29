@@ -51,6 +51,7 @@ def _node(
     name: str = "Next",
     automation_id: str = "",
     help_text: str = "",
+    rect_phys: RectPhys | None = None,
     is_enabled: bool | None = True,
     is_password: bool | None = False,
     is_scrollable: bool = False,
@@ -64,7 +65,7 @@ def _node(
         name=name,
         automation_id=automation_id,
         help_text=help_text,
-        rect_phys=RectPhys(10, 10, 120, 48),
+        rect_phys=rect_phys if rect_phys is not None else RectPhys(10, 10, 120, 48),
         is_enabled=is_enabled,
         is_password=is_password,
         is_scrollable=is_scrollable,
@@ -2092,6 +2093,451 @@ class PolicyShieldTests(unittest.TestCase):
                 )
                 self.assertEqual(dec.decision, PolicyDecisionKind.DENY)
                 self.assertEqual(dec.reason_code, "invalid_action_ast")
+
+    def test_exact_duplicate_node_label_ambiguity_and_disambiguation(self) -> None:
+        key = _key()
+        ledger = AuthLedger()
+        ledger.issue_grant(_grant())
+
+        # 1. Two distinct UIA nodes with identical labels and empty automation_id -> HANDOFF
+        # across all effectful target-bearing verbs (CLICK, SET, HOVER, SCROLL).
+        dup_obs = _obs(
+            nodes=(
+                _node(
+                    "#1",
+                    source="uia",
+                    role="Edit",
+                    name="Alice",
+                    rect_phys=RectPhys(10, 10, 120, 48),
+                    supports_set_value=True,
+                    is_scrollable=True,
+                ),
+                _node(
+                    "#2",
+                    source="uia",
+                    role="Edit",
+                    name="Alice",
+                    rect_phys=RectPhys(10, 60, 120, 98),
+                    supports_set_value=True,
+                    is_scrollable=True,
+                ),
+            )
+        )
+        for cmd in ("click #1", "click #2", "hover #1", "set #1 hello", "scroll #1 1"):
+            with self.subTest(dup_cmd=cmd):
+                dec = self.shield.evaluate(
+                    proposal=parse_dsl_command(cmd),
+                    source=ProposalSource.SYSTEM1,
+                    observation=dup_obs,
+                    ledger=ledger,
+                    grant_id="grant-1",
+                    now_ms=200,
+                    mode=ExecutionMode.SMART_ASSIST,
+                    validity_key=key,
+                )
+                self.assertEqual(dec.decision, PolicyDecisionKind.HANDOFF)
+                self.assertEqual(dec.reason_code, "ambiguous_duplicate_target")
+                self.assertFalse(dec.requires_fresh_observation)
+
+        # Two distinct OCR nodes with identical labels -> HANDOFF.
+        dup_ocr_obs = _obs(
+            nodes=(
+                _node("@1", source="ocr", role="Text", name="Alice", rect_phys=RectPhys(10, 10, 120, 48)),
+                _node("@2", source="ocr", role="Text", name="Alice", rect_phys=RectPhys(10, 60, 120, 98)),
+            )
+        )
+        ocr_dup_dec = self.shield.evaluate(
+            proposal=parse_dsl_command("click @1"),
+            source=ProposalSource.SYSTEM1,
+            observation=dup_ocr_obs,
+            ledger=ledger,
+            grant_id="grant-1",
+            now_ms=200,
+            mode=ExecutionMode.SMART_ASSIST,
+            validity_key=key,
+        )
+        self.assertEqual(ocr_dup_dec.decision, PolicyDecisionKind.HANDOFF)
+        self.assertEqual(ocr_dup_dec.reason_code, "ambiguous_duplicate_target")
+        self.assertFalse(ocr_dup_dec.requires_fresh_observation)
+
+        # 2. Same duplicate label AND identical automation_id -> still HANDOFF.
+        same_aid_obs = _obs(
+            nodes=(
+                _node("#1", name="Alice", automation_id="contact_row", rect_phys=RectPhys(10, 10, 120, 48)),
+                _node("#2", name="Alice", automation_id="contact_row", rect_phys=RectPhys(10, 60, 120, 98)),
+            )
+        )
+        same_aid_dec = self.shield.evaluate(
+            proposal=parse_dsl_command("click #1"),
+            source=ProposalSource.SYSTEM1,
+            observation=same_aid_obs,
+            ledger=ledger,
+            grant_id="grant-1",
+            now_ms=200,
+            mode=ExecutionMode.SMART_ASSIST,
+            validity_key=key,
+        )
+        self.assertEqual(same_aid_dec.decision, PolicyDecisionKind.HANDOFF)
+        self.assertEqual(same_aid_dec.reason_code, "ambiguous_duplicate_target")
+        self.assertFalse(same_aid_dec.requires_fresh_observation)
+
+        # 3. Distinct unique automation_ids on BOTH nodes disambiguate identical labels -> ALLOW;
+        # when either node lacks an automation_id, BOTH directions symmetrically HANDOFF.
+        distinct_aid_obs = _obs(
+            nodes=(
+                _node("#1", name="Alice", automation_id="contact_alice_work", rect_phys=RectPhys(10, 10, 120, 48)),
+                _node("#2", name="Alice", automation_id="contact_alice_home", rect_phys=RectPhys(10, 60, 120, 98)),
+            )
+        )
+        for ref in ("#1", "#2"):
+            with self.subTest(distinct_aid_ref=ref):
+                dec = self.shield.evaluate(
+                    proposal=parse_dsl_command(f"click {ref}"),
+                    source=ProposalSource.SYSTEM1,
+                    observation=distinct_aid_obs,
+                    ledger=ledger,
+                    grant_id="grant-1",
+                    now_ms=200,
+                    mode=ExecutionMode.SMART_ASSIST,
+                    validity_key=key,
+                )
+                self.assertEqual(dec.decision, PolicyDecisionKind.ALLOW)
+
+        asymmetric_aid_obs = _obs(
+            nodes=(
+                _node("#1", name="Alice", automation_id="", rect_phys=RectPhys(10, 10, 120, 48)),
+                _node("#2", name="Alice", automation_id="contact_alice_2", rect_phys=RectPhys(10, 60, 120, 98)),
+            )
+        )
+        for ref in ("#1", "#2"):
+            with self.subTest(asymmetric_aid_ref=ref):
+                dec = self.shield.evaluate(
+                    proposal=parse_dsl_command(f"click {ref}"),
+                    source=ProposalSource.SYSTEM1,
+                    observation=asymmetric_aid_obs,
+                    ledger=ledger,
+                    grant_id="grant-1",
+                    now_ms=200,
+                    mode=ExecutionMode.SMART_ASSIST,
+                    validity_key=key,
+                )
+                self.assertEqual(dec.decision, PolicyDecisionKind.HANDOFF)
+                self.assertEqual(dec.reason_code, "ambiguous_duplicate_target")
+                self.assertFalse(dec.requires_fresh_observation)
+
+        # 3b. Empty-name nodes fall back to primary identifier (automation_id, then help_text).
+        dup_aid_only_obs = _obs(
+            nodes=(
+                _node("#1", name="", automation_id="btn_action", rect_phys=RectPhys(10, 10, 120, 48)),
+                _node("#2", name="", automation_id="btn_action", rect_phys=RectPhys(10, 60, 120, 98)),
+            )
+        )
+        for ref in ("#1", "#2"):
+            with self.subTest(dup_aid_only_ref=ref):
+                dec = self.shield.evaluate(
+                    proposal=parse_dsl_command(f"click {ref}"),
+                    source=ProposalSource.SYSTEM1,
+                    observation=dup_aid_only_obs,
+                    ledger=ledger,
+                    grant_id="grant-1",
+                    now_ms=200,
+                    mode=ExecutionMode.SMART_ASSIST,
+                    validity_key=key,
+                )
+                self.assertEqual(dec.decision, PolicyDecisionKind.HANDOFF)
+                self.assertEqual(dec.reason_code, "ambiguous_duplicate_target")
+                self.assertFalse(dec.requires_fresh_observation)
+
+        distinct_aid_only_obs = _obs(
+            nodes=(
+                _node("#1", name="", automation_id="btn_action_1", rect_phys=RectPhys(10, 10, 120, 48)),
+                _node("#2", name="", automation_id="btn_action_2", rect_phys=RectPhys(10, 60, 120, 98)),
+            )
+        )
+        self.assertEqual(
+            self.shield.evaluate(
+                proposal=parse_dsl_command("click #1"),
+                source=ProposalSource.SYSTEM1,
+                observation=distinct_aid_only_obs,
+                ledger=ledger,
+                grant_id="grant-1",
+                now_ms=200,
+                mode=ExecutionMode.SMART_ASSIST,
+                validity_key=key,
+            ).decision,
+            PolicyDecisionKind.ALLOW,
+        )
+
+        dup_help_only_obs = _obs(
+            nodes=(
+                _node("#1", name="", automation_id="", help_text="Export report", rect_phys=RectPhys(10, 10, 120, 48)),
+                _node("#2", name="", automation_id="", help_text="Export report", rect_phys=RectPhys(10, 60, 120, 98)),
+            )
+        )
+        for ref in ("#1", "#2"):
+            with self.subTest(dup_help_only_ref=ref):
+                dec = self.shield.evaluate(
+                    proposal=parse_dsl_command(f"click {ref}"),
+                    source=ProposalSource.SYSTEM1,
+                    observation=dup_help_only_obs,
+                    ledger=ledger,
+                    grant_id="grant-1",
+                    now_ms=200,
+                    mode=ExecutionMode.SMART_ASSIST,
+                    validity_key=key,
+                )
+                self.assertEqual(dec.decision, PolicyDecisionKind.HANDOFF)
+                self.assertEqual(dec.reason_code, "ambiguous_duplicate_target")
+                self.assertFalse(dec.requires_fresh_observation)
+
+        distinct_help_only_obs = _obs(
+            nodes=(
+                _node("#1", name="", automation_id="", help_text="Next page", rect_phys=RectPhys(10, 10, 120, 48)),
+                _node("#2", name="", automation_id="", help_text="Previous page", rect_phys=RectPhys(10, 60, 120, 98)),
+            )
+        )
+        self.assertEqual(
+            self.shield.evaluate(
+                proposal=parse_dsl_command("click #1"),
+                source=ProposalSource.SYSTEM1,
+                observation=distinct_help_only_obs,
+                ledger=ledger,
+                grant_id="grant-1",
+                now_ms=200,
+                mode=ExecutionMode.SMART_ASSIST,
+                validity_key=key,
+            ).decision,
+            PolicyDecisionKind.ALLOW,
+        )
+
+        # 4. Co-located UIA + OCR pair (>= 50% of smaller rect area) -> ALLOW (no false positive).
+        overlap_uia_ocr_obs = _obs(
+            nodes=(
+                _node("#1", source="uia", role="Button", name="Alice", automation_id="btn_alice_1", rect_phys=RectPhys(10, 10, 120, 48)),
+                _node("@1", source="ocr", role="Text", name="Alice", rect_phys=RectPhys(18, 14, 110, 42)),
+            )
+        )
+        for ref in ("#1", "@1"):
+            with self.subTest(overlap_ref=ref):
+                dec = self.shield.evaluate(
+                    proposal=parse_dsl_command(f"click {ref}"),
+                    source=ProposalSource.SYSTEM1,
+                    observation=overlap_uia_ocr_obs,
+                    ledger=ledger,
+                    grant_id="grant-1",
+                    now_ms=200,
+                    mode=ExecutionMode.SMART_ASSIST,
+                    validity_key=key,
+                )
+                self.assertEqual(dec.decision, PolicyDecisionKind.ALLOW)
+
+        # Exact 50% overlap boundary counts as co-located -> ALLOW.
+        exact_half_overlap_obs = _obs(
+            nodes=(
+                _node("#1", source="uia", role="Button", name="Alice", rect_phys=RectPhys(0, 0, 100, 40)),
+                _node("@1", source="ocr", role="Text", name="Alice", rect_phys=RectPhys(50, 0, 150, 40)),
+            )
+        )
+        self.assertEqual(
+            self.shield.evaluate(
+                proposal=parse_dsl_command("click #1"),
+                source=ProposalSource.SYSTEM1,
+                observation=exact_half_overlap_obs,
+                ledger=ledger,
+                grant_id="grant-1",
+                now_ms=200,
+                mode=ExecutionMode.SMART_ASSIST,
+                validity_key=key,
+            ).decision,
+            PolicyDecisionKind.ALLOW,
+        )
+
+        # 5. Disjoint, 1px corner-touch, <50% overlap, or zero-area UIA + OCR pairs
+        # symmetrically HANDOFF even when the UIA node carries an automation_id.
+        non_colocated_uia_ocr_cases: tuple[tuple[str, RectPhys, RectPhys], ...] = (
+            ("edge_adjacent", RectPhys(10, 10, 120, 48), RectPhys(10, 48, 120, 86)),
+            ("disjoint_with_uia_aid", RectPhys(10, 10, 120, 48), RectPhys(10, 200, 120, 238)),
+            ("one_px_corner_touch", RectPhys(10, 10, 120, 50), RectPhys(119, 49, 250, 90)),
+            ("below_50_pct_overlap", RectPhys(0, 0, 100, 40), RectPhys(51, 0, 151, 40)),
+            ("zero_area_rect", RectPhys(10, 10, 10, 10), RectPhys(10, 10, 120, 48)),
+        )
+        for case_name, uia_rect, ocr_rect in non_colocated_uia_ocr_cases:
+            case_obs = _obs(
+                nodes=(
+                    _node(
+                        "#1",
+                        source="uia",
+                        role="Button",
+                        name="Alice",
+                        automation_id="btn_alice_1",
+                        rect_phys=uia_rect,
+                    ),
+                    _node(
+                        "@1",
+                        source="ocr",
+                        role="Text",
+                        name="Alice",
+                        rect_phys=ocr_rect,
+                    ),
+                )
+            )
+            for ref in ("#1", "@1"):
+                with self.subTest(non_colocated=case_name, ref=ref):
+                    dec = self.shield.evaluate(
+                        proposal=parse_dsl_command(f"click {ref}"),
+                        source=ProposalSource.SYSTEM1,
+                        observation=case_obs,
+                        ledger=ledger,
+                        grant_id="grant-1",
+                        now_ms=200,
+                        mode=ExecutionMode.SMART_ASSIST,
+                        validity_key=key,
+                    )
+                    self.assertEqual(dec.decision, PolicyDecisionKind.HANDOFF)
+                    self.assertEqual(dec.reason_code, "ambiguous_duplicate_target")
+                    self.assertFalse(dec.requires_fresh_observation)
+
+        # 6. Lookalike ambiguity still returns HANDOFF even when automation_ids differ.
+        lookalike_distinct_aid_obs = _obs(
+            nodes=(
+                _node("#1", name="Alice", automation_id="id_1", rect_phys=RectPhys(10, 10, 120, 48)),
+                _node("#2", name="Alice\u200b", automation_id="id_2", rect_phys=RectPhys(10, 60, 120, 98)),
+            )
+        )
+        lookalike_dec = self.shield.evaluate(
+            proposal=parse_dsl_command("click #1"),
+            source=ProposalSource.SYSTEM1,
+            observation=lookalike_distinct_aid_obs,
+            ledger=ledger,
+            grant_id="grant-1",
+            now_ms=200,
+            mode=ExecutionMode.SMART_ASSIST,
+            validity_key=key,
+        )
+        self.assertEqual(lookalike_dec.decision, PolicyDecisionKind.HANDOFF)
+        self.assertEqual(lookalike_dec.reason_code, "ambiguous_duplicate_target")
+
+        # 7. Pure-read MARK in GUIDE mode is not blocked by exact-duplicate screening.
+        guide_ledger = AuthLedger()
+        guide_ledger.issue_grant(_grant(grant_id="g-guide", mode=ExecutionMode.GUIDE))
+        mark_dec = self.shield.evaluate(
+            proposal=parse_dsl_command("mark #1 Alice"),
+            source=ProposalSource.SYSTEM1,
+            observation=dup_obs,
+            ledger=guide_ledger,
+            grant_id="g-guide",
+            now_ms=200,
+            mode=ExecutionMode.GUIDE,
+            validity_key=key,
+        )
+        self.assertEqual(mark_dec.decision, PolicyDecisionKind.ALLOW)
+        self.assertEqual(mark_dec.effect_level, EffectLevel.PURE_READ)
+
+    def test_fs_strict_descendants_for_mutating_ops_and_exact_root_list_allow(self) -> None:
+        obs = _obs()
+        key = _key()
+        scoped_ledger = AuthLedger()
+        scoped_ledger.issue_grant(
+            _grant(
+                mode=ExecutionMode.SCOPED_AUTO,
+                max_effect_level=EffectLevel.FS_REVERSIBLE,
+                allowed_destinations=frozenset({"D:/work"}),
+            )
+        )
+
+        # Listing the exact approved root itself (with various slash/case forms) is ALLOW.
+        for list_cmd in (
+            r'fs list {"path":"D:/work"}',
+            r'fs list {"path":"D:\\work\\"}',
+            r'fs list {"path":"d:/WORK"}',
+            r'fs list {"path":"D:/work/docs"}',
+        ):
+            with self.subTest(list_cmd=list_cmd):
+                dec = self.shield.evaluate(
+                    proposal=parse_dsl_command(list_cmd),
+                    source=ProposalSource.SYSTEM1,
+                    observation=obs,
+                    ledger=scoped_ledger,
+                    grant_id="grant-1",
+                    now_ms=200,
+                    mode=ExecutionMode.SCOPED_AUTO,
+                    validity_key=key,
+                )
+                self.assertEqual(dec.decision, PolicyDecisionKind.ALLOW)
+                self.assertEqual(dec.effect_level, EffectLevel.PURE_READ)
+
+        # Mutating FS ops targeting the exact approved root in any path arg -> DENY.
+        root_mutation_cmds: tuple[str, ...] = (
+            r'fs trash {"path":"D:/work"}',
+            r'fs trash {"path":"d:\\WORK\\"}',
+            r'fs write {"path":"D:/work","content":"overwrite"}',
+            r'fs move {"src":"D:/work","dst":"D:/work/sub"}',
+            r'fs move {"src":"D:/work/a.txt","dst":"D:/work"}',
+            r'fs move {"src":"D:/work","dst":"D:/outside/work"}',
+            r'fs rename {"src":"D:/work","dst":"D:/work_renamed"}',
+            r'fs rename {"src":"D:/work/a.txt","dst":"D:/work"}',
+            r'fs copy {"src":"D:/work","dst":"D:/work/backup"}',
+            r'fs copy {"src":"D:/work/a.txt","dst":"D:/work"}',
+        )
+        for mut_cmd in root_mutation_cmds:
+            with self.subTest(root_mutation=mut_cmd):
+                dec = self.shield.evaluate(
+                    proposal=parse_dsl_command(mut_cmd),
+                    source=ProposalSource.SYSTEM1,
+                    observation=obs,
+                    ledger=scoped_ledger,
+                    grant_id="grant-1",
+                    now_ms=200,
+                    mode=ExecutionMode.SCOPED_AUTO,
+                    validity_key=key,
+                )
+                self.assertEqual(dec.decision, PolicyDecisionKind.DENY)
+                self.assertEqual(dec.reason_code, "fs_root_mutation_forbidden")
+
+        # Strict descendants for all mutating FS ops remain ALLOW.
+        for ok_mut_cmd in (
+            r'fs trash {"path":"D:/work/old.txt"}',
+            r'fs write {"path":"D:/work/new.txt","content":"hello"}',
+            r'fs move {"src":"D:/work/a.txt","dst":"D:/work/b.txt"}',
+            r'fs rename {"src":"D:/work/a.txt","dst":"D:/work/c.txt"}',
+            r'fs copy {"src":"D:/work/a.txt","dst":"D:/work/d.txt"}',
+        ):
+            with self.subTest(ok_mut=ok_mut_cmd):
+                dec = self.shield.evaluate(
+                    proposal=parse_dsl_command(ok_mut_cmd),
+                    source=ProposalSource.SYSTEM1,
+                    observation=obs,
+                    ledger=scoped_ledger,
+                    grant_id="grant-1",
+                    now_ms=200,
+                    mode=ExecutionMode.SCOPED_AUTO,
+                    validity_key=key,
+                )
+                self.assertEqual(dec.decision, PolicyDecisionKind.ALLOW)
+                self.assertEqual(dec.effect_level, EffectLevel.FS_REVERSIBLE)
+
+        # Nested approved roots: targeting an exact nested approved root is still DENIED.
+        nested_ledger = AuthLedger()
+        nested_ledger.issue_grant(
+            _grant(
+                grant_id="g-nested",
+                mode=ExecutionMode.SCOPED_AUTO,
+                max_effect_level=EffectLevel.FS_REVERSIBLE,
+                allowed_destinations=frozenset({"D:/work", "D:/work/sub"}),
+            )
+        )
+        nested_dec = self.shield.evaluate(
+            proposal=parse_dsl_command(r'fs trash {"path":"D:/work/sub"}'),
+            source=ProposalSource.SYSTEM1,
+            observation=obs,
+            ledger=nested_ledger,
+            grant_id="g-nested",
+            now_ms=200,
+            mode=ExecutionMode.SCOPED_AUTO,
+            validity_key=key,
+        )
+        self.assertEqual(nested_dec.decision, PolicyDecisionKind.DENY)
+        self.assertEqual(nested_dec.reason_code, "fs_root_mutation_forbidden")
 
 
 if __name__ == "__main__":
