@@ -1,10 +1,12 @@
-"""Enforce that kaya/core stays free of native, UI, device, network, and model imports."""
+"""Enforce that kaya/core and kaya/safety stay free of native, UI, device, network, and model imports."""
 
 import ast
 import pathlib
 import unittest
 
-CORE_DIR = pathlib.Path(__file__).resolve().parents[2] / "kaya" / "core"
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+CORE_DIR = REPO_ROOT / "kaya" / "core"
+SAFETY_DIR = REPO_ROOT / "kaya" / "safety"
 
 FORBIDDEN_ROOTS = frozenset({
     "asyncio",
@@ -14,6 +16,7 @@ FORBIDDEN_ROOTS = frozenset({
     "cv2",
     "http",
     "httpx",
+    "importlib",
     "msgspec",
     "numpy",
     "pynvml",
@@ -28,38 +31,60 @@ FORBIDDEN_ROOTS = frozenset({
     "winrt",
 })
 
-FORBIDDEN_PREFIXES = (
+PLATFORM_PREFIXES = (
     "kaya.platform_win32",
     "kaya.supervisor",
+    "kaya.watchdog",
+)
+
+CORE_FORBIDDEN_PREFIXES = (
+    *PLATFORM_PREFIXES,
+    "kaya.safety",
 )
 
 
-def _is_forbidden(module_name: str) -> bool:
+def _is_forbidden(module_name: str, prefixes: tuple[str, ...]) -> bool:
     root = module_name.split(".", 1)[0]
     if root in FORBIDDEN_ROOTS:
         return True
     return any(
         module_name == prefix or module_name.startswith(f"{prefix}.")
-        for prefix in FORBIDDEN_PREFIXES
+        for prefix in prefixes
     )
+
+
+def _scan_dir(directory: pathlib.Path, prefixes: tuple[str, ...]) -> list[str]:
+    files = sorted(directory.rglob("*.py"))
+    if not files:
+        return [f"No Python files found under {directory}"]
+    violations: list[str] = []
+    for path in files:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if _is_forbidden(alias.name, prefixes):
+                        violations.append(f"{path.name}:{node.lineno}: import {alias.name}")
+            elif (
+                isinstance(node, ast.ImportFrom)
+                and node.module
+                and _is_forbidden(node.module, prefixes)
+            ):
+                violations.append(f"{path.name}:{node.lineno}: from {node.module} import ...")
+            elif (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "__import__"
+            ):
+                violations.append(f"{path.name}:{node.lineno}: dynamic __import__(...) call")
+    return violations
 
 
 class CoreBoundaryTests(unittest.TestCase):
     def test_core_has_no_forbidden_imports(self) -> None:
-        files = sorted(CORE_DIR.rglob("*.py"))
-        self.assertTrue(files, f"No Python files found under {CORE_DIR}")
-        violations: list[str] = []
-        for path in files:
-            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Import):
-                    for alias in node.names:
-                        if _is_forbidden(alias.name):
-                            violations.append(f"{path.name}:{node.lineno}: import {alias.name}")
-                elif (
-                    isinstance(node, ast.ImportFrom)
-                    and node.module
-                    and _is_forbidden(node.module)
-                ):
-                    violations.append(f"{path.name}:{node.lineno}: from {node.module} import ...")
+        violations = _scan_dir(CORE_DIR, CORE_FORBIDDEN_PREFIXES)
         self.assertEqual(violations, [], f"Forbidden imports in kaya/core: {violations}")
+
+    def test_safety_has_no_forbidden_imports(self) -> None:
+        violations = _scan_dir(SAFETY_DIR, PLATFORM_PREFIXES)
+        self.assertEqual(violations, [], f"Forbidden imports in kaya/safety: {violations}")
