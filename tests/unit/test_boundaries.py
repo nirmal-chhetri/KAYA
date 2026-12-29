@@ -1,4 +1,4 @@
-"""Enforce that kaya/core and kaya/safety stay free of native, UI, device, network, and model imports."""
+"""Enforce that kaya/core, kaya/safety, and kaya/brain stay free of native, UI, device, network, and model imports."""
 
 import ast
 import pathlib
@@ -7,6 +7,7 @@ import unittest
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 CORE_DIR = REPO_ROOT / "kaya" / "core"
 SAFETY_DIR = REPO_ROOT / "kaya" / "safety"
+BRAIN_DIR = REPO_ROOT / "kaya" / "brain"
 
 FORBIDDEN_ROOTS = frozenset({
     "asyncio",
@@ -88,3 +89,7 @@ class CoreBoundaryTests(unittest.TestCase):
     def test_safety_has_no_forbidden_imports(self) -> None:
         violations = _scan_dir(SAFETY_DIR, PLATFORM_PREFIXES)
         self.assertEqual(violations, [], f"Forbidden imports in kaya/safety: {violations}")
+
+    def test_brain_has_no_forbidden_imports(self) -> None:
+        violations = _scan_dir(BRAIN_DIR, PLATFORM_PREFIXES)
+        self.assertEqual(violations, [], f"Forbidden imports in kaya/brain: {violations}")

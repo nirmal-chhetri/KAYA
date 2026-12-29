@@ -1,0 +1,5977 @@
+{
+  "schema_version": 1,
+  "description": "Language-neutral canonical KAYA Action DSL test vectors shared by Windows (Python) and Android (Kotlin) parsers (docs/06 §3, docs/11 §4.2-4.3).",
+  "vector_count": 186,
+  "vectors": [
+    {
+      "id": "valid-click-uia-default",
+      "category": "click",
+      "raw": "click #14",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#8",
+          "#14",
+          "#80"
+        ],
+        "eligible_ocr_refs": [
+          "@1",
+          "@4",
+          "@17",
+          "@100"
+        ],
+        "editable_refs": [
+          "#14"
+        ],
+        "scrollable_refs": [
+          "#8"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "click",
+        "target_ref": "#14",
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": "left",
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "click #14"
+      }
+    },
+    {
+      "id": "valid-click-uia-max-right",
+      "category": "click",
+      "raw": "click #80 right\n",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#8",
+          "#14",
+          "#80"
+        ],
+        "eligible_ocr_refs": [
+          "@1",
+          "@4",
+          "@17",
+          "@100"
+        ],
+        "editable_refs": [
+          "#14"
+        ],
+        "scrollable_refs": [
+          "#8"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "click",
+        "target_ref": "#80",
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": "right",
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "click #80 right"
+      }
+    },
+    {
+      "id": "valid-click-uia-double-crlf",
+      "category": "click",
+      "raw": "click #1 double\r\n",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#8",
+          "#14",
+          "#80"
+        ],
+        "eligible_ocr_refs": [
+          "@1",
+          "@4",
+          "@17",
+          "@100"
+        ],
+        "editable_refs": [
+          "#14"
+        ],
+        "scrollable_refs": [
+          "#8"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "click",
+        "target_ref": "#1",
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": "double",
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "click #1 double"
+      }
+    },
+    {
+      "id": "valid-click-ocr-left",
+      "category": "click",
+      "raw": "click @4 left",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#8",
+          "#14",
+          "#80"
+        ],
+        "eligible_ocr_refs": [
+          "@1",
+          "@4",
+          "@17",
+          "@100"
+        ],
+        "editable_refs": [
+          "#14"
+        ],
+        "scrollable_refs": [
+          "#8"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "click",
+        "target_ref": "@4",
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": "left",
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "click @4 left"
+      }
+    },
+    {
+      "id": "valid-click-ocr-max-double",
+      "category": "click",
+      "raw": "click @100 double",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#8",
+          "#14",
+          "#80"
+        ],
+        "eligible_ocr_refs": [
+          "@1",
+          "@4",
+          "@17",
+          "@100"
+        ],
+        "editable_refs": [
+          "#14"
+        ],
+        "scrollable_refs": [
+          "#8"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "click",
+        "target_ref": "@100",
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": "double",
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "click @100 double"
+      }
+    },
+    {
+      "id": "valid-click-coords-min",
+      "category": "click",
+      "raw": "click 0 0",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#8",
+          "#14",
+          "#80"
+        ],
+        "eligible_ocr_refs": [
+          "@1",
+          "@4",
+          "@17",
+          "@100"
+        ],
+        "editable_refs": [
+          "#14"
+        ],
+        "scrollable_refs": [
+          "#8"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "click",
+        "target_ref": null,
+        "coords": [
+          0,
+          0
+        ],
+        "rect_norm": null,
+        "end_coords": null,
+        "button": "left",
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "click 0 0"
+      }
+    },
+    {
+      "id": "valid-click-coords-max-right",
+      "category": "click",
+      "raw": "click 1000 1000 right",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#8",
+          "#14",
+          "#80"
+        ],
+        "eligible_ocr_refs": [
+          "@1",
+          "@4",
+          "@17",
+          "@100"
+        ],
+        "editable_refs": [
+          "#14"
+        ],
+        "scrollable_refs": [
+          "#8"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "click",
+        "target_ref": null,
+        "coords": [
+          1000,
+          1000
+        ],
+        "rect_norm": null,
+        "end_coords": null,
+        "button": "right",
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "click 1000 1000 right"
+      }
+    },
+    {
+      "id": "valid-click-context-free",
+      "category": "click",
+      "raw": "click 420 185 double",
+      "allow_thinking_block": false,
+      "context": null,
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "click",
+        "target_ref": null,
+        "coords": [
+          420,
+          185
+        ],
+        "rect_norm": null,
+        "end_coords": null,
+        "button": "double",
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "click 420 185 double"
+      }
+    },
+    {
+      "id": "valid-hover-uia",
+      "category": "hover",
+      "raw": "hover #8",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#8",
+          "#14",
+          "#80"
+        ],
+        "eligible_ocr_refs": [
+          "@1",
+          "@4",
+          "@17",
+          "@100"
+        ],
+        "editable_refs": [
+          "#14"
+        ],
+        "scrollable_refs": [
+          "#8"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "hover",
+        "target_ref": "#8",
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "hover #8"
+      }
+    },
+    {
+      "id": "valid-hover-coords",
+      "category": "hover",
+      "raw": "hover 420 185",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#8",
+          "#14",
+          "#80"
+        ],
+        "eligible_ocr_refs": [
+          "@1",
+          "@4",
+          "@17",
+          "@100"
+        ],
+        "editable_refs": [
+          "#14"
+        ],
+        "scrollable_refs": [
+          "#8"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "hover",
+        "target_ref": null,
+        "coords": [
+          420,
+          185
+        ],
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "hover 420 185"
+      }
+    },
+    {
+      "id": "valid-type-basic",
+      "category": "type",
+      "raw": "type quarterly report",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "type",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": "quarterly report",
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "type quarterly report"
+      }
+    },
+    {
+      "id": "valid-type-literal-pipe-preserved",
+      "category": "type",
+      "raw": "type alpha | beta | gamma",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "type",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": "alpha | beta | gamma",
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "type alpha | beta | gamma"
+      }
+    },
+    {
+      "id": "valid-type-unicode-emoji-indic",
+      "category": "type",
+      "raw": "type नमस्ते 👨‍👩‍👧‍👦",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "type",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": "नमस्ते 👨‍👩‍👧‍👦",
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "type नमस्ते 👨‍👩‍👧‍👦"
+      }
+    },
+    {
+      "id": "valid-type-max-400-codepoints",
+      "category": "type",
+      "raw": "type aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "type",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "type aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "id": "valid-set-editable-uia",
+      "category": "set",
+      "raw": "set #2 quarterly report",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "set",
+        "target_ref": "#2",
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": "quarterly report",
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "set #2 quarterly report"
+      }
+    },
+    {
+      "id": "valid-set-literal-pipe-preserved",
+      "category": "set",
+      "raw": "set #2 a | b",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "set",
+        "target_ref": "#2",
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": "a | b",
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "set #2 a | b"
+      }
+    },
+    {
+      "id": "valid-key-win-ctrl-s",
+      "category": "key",
+      "raw": "key ctrl+s",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "key",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [
+          "ctrl",
+          "s"
+        ],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "key ctrl+s"
+      }
+    },
+    {
+      "id": "valid-key-win-full-delete",
+      "category": "key",
+      "raw": "key delete",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "key",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [
+          "delete"
+        ],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "key delete"
+      }
+    },
+    {
+      "id": "valid-key-win-ctrl-delete",
+      "category": "key",
+      "raw": "key ctrl+delete",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "key",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [
+          "ctrl",
+          "delete"
+        ],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "key ctrl+delete"
+      }
+    },
+    {
+      "id": "valid-key-win-ctrl-f4",
+      "category": "key",
+      "raw": "key ctrl+f4",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "key",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [
+          "ctrl",
+          "f4"
+        ],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "key ctrl+f4"
+      }
+    },
+    {
+      "id": "valid-key-win-all-modifiers-ordered",
+      "category": "key",
+      "raw": "key ctrl+alt+shift+win+k",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "key",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [
+          "ctrl",
+          "alt",
+          "shift",
+          "win",
+          "k"
+        ],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "key ctrl+alt+shift+win+k"
+      }
+    },
+    {
+      "id": "valid-key-android-back",
+      "category": "key",
+      "raw": "key back",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "android",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "key",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [
+          "back"
+        ],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "key back"
+      }
+    },
+    {
+      "id": "valid-key-android-home",
+      "category": "key",
+      "raw": "key home",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "android",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "key",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [
+          "home"
+        ],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "key home"
+      }
+    },
+    {
+      "id": "valid-key-android-recents",
+      "category": "key",
+      "raw": "key recents",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "android",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "key",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [
+          "recents"
+        ],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "key recents"
+      }
+    },
+    {
+      "id": "valid-scroll-pos-1",
+      "category": "scroll",
+      "raw": "scroll #3 1",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "scroll",
+        "target_ref": "#3",
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": 1,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "scroll #3 1"
+      }
+    },
+    {
+      "id": "valid-scroll-neg-10",
+      "category": "scroll",
+      "raw": "scroll #3 -10",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "scroll",
+        "target_ref": "#3",
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": -10,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "scroll #3 -10"
+      }
+    },
+    {
+      "id": "valid-scroll-pos-10",
+      "category": "scroll",
+      "raw": "scroll #3 10",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "scroll",
+        "target_ref": "#3",
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": 10,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "scroll #3 10"
+      }
+    },
+    {
+      "id": "valid-swipe-android-vision",
+      "category": "swipe",
+      "raw": "swipe 100 900 100 200",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "android",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1"
+        ],
+        "eligible_ocr_refs": [
+          "@2"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "swipe",
+        "target_ref": null,
+        "coords": [
+          100,
+          900
+        ],
+        "rect_norm": null,
+        "end_coords": [
+          100,
+          200
+        ],
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "swipe 100 900 100 200"
+      }
+    },
+    {
+      "id": "valid-open-alias",
+      "category": "open",
+      "raw": "open notepad",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "open",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": "notepad",
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "open notepad"
+      }
+    },
+    {
+      "id": "valid-open-url",
+      "category": "open",
+      "raw": "open https://example.com/docs",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "open",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": "https://example.com/docs",
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "open https://example.com/docs"
+      }
+    },
+    {
+      "id": "valid-mark-guide-uia",
+      "category": "mark",
+      "raw": "mark #14 Export",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "mark",
+        "target_ref": "#14",
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": "Export",
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "mark #14 Export"
+      }
+    },
+    {
+      "id": "valid-mark-guide-ocr",
+      "category": "mark",
+      "raw": "mark @4 Click File 👨‍👩‍👧‍👦",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "mark",
+        "target_ref": "@4",
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": "Click File 👨‍👩‍👧‍👦",
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "mark @4 Click File 👨‍👩‍👧‍👦"
+      }
+    },
+    {
+      "id": "valid-mark-guide-rect",
+      "category": "mark",
+      "raw": "mark 10 20 200 100 Click Export",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "mark",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": [
+          10,
+          20,
+          200,
+          100
+        ],
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": "Click Export",
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "mark 10 20 200 100 Click Export"
+      }
+    },
+    {
+      "id": "valid-mark-guide-rect-boundary-1px",
+      "category": "mark",
+      "raw": "mark 999 999 1000 1000 Corner",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "mark",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": [
+          999,
+          999,
+          1000,
+          1000
+        ],
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": "Corner",
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "mark 999 999 1000 1000 Corner"
+      }
+    },
+    {
+      "id": "valid-zoom-guide",
+      "category": "zoom",
+      "raw": "zoom 420 185",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "zoom",
+        "target_ref": null,
+        "coords": [
+          420,
+          185
+        ],
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "zoom 420 185"
+      }
+    },
+    {
+      "id": "valid-zoom-smart-assist",
+      "category": "zoom",
+      "raw": "zoom 0 1000",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#8",
+          "#14",
+          "#80"
+        ],
+        "eligible_ocr_refs": [
+          "@1",
+          "@4",
+          "@17",
+          "@100"
+        ],
+        "editable_refs": [
+          "#14"
+        ],
+        "scrollable_refs": [
+          "#8"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "zoom",
+        "target_ref": null,
+        "coords": [
+          0,
+          1000
+        ],
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "zoom 0 1000"
+      }
+    },
+    {
+      "id": "valid-fs-list-path-only",
+      "category": "fs",
+      "raw": "fs list {\"path\":\"C:/Users/demo/Docs\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "fs",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": "list",
+        "fs_args": {
+          "path": "C:/Users/demo/Docs"
+        },
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "fs list {\"path\":\"C:/Users/demo/Docs\"}"
+      }
+    },
+    {
+      "id": "valid-fs-list-with-pattern",
+      "category": "fs",
+      "raw": "fs list {\"path\":\"C:/Users/demo/Docs\",\"pattern\":\"*.pdf\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "fs",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": "list",
+        "fs_args": {
+          "path": "C:/Users/demo/Docs",
+          "pattern": "*.pdf"
+        },
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "fs list {\"path\":\"C:/Users/demo/Docs\",\"pattern\":\"*.pdf\"}"
+      }
+    },
+    {
+      "id": "valid-fs-move",
+      "category": "fs",
+      "raw": "fs move {\"src\":\"C:/work/a.txt\",\"dst\":\"C:/work/archive/a.txt\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "fs",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": "move",
+        "fs_args": {
+          "dst": "C:/work/archive/a.txt",
+          "src": "C:/work/a.txt"
+        },
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "fs move {\"src\":\"C:/work/a.txt\",\"dst\":\"C:/work/archive/a.txt\"}"
+      }
+    },
+    {
+      "id": "valid-fs-copy",
+      "category": "fs",
+      "raw": "fs copy {\"src\":\"C:/work/a.txt\",\"dst\":\"C:/work/b.txt\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "fs",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": "copy",
+        "fs_args": {
+          "dst": "C:/work/b.txt",
+          "src": "C:/work/a.txt"
+        },
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "fs copy {\"src\":\"C:/work/a.txt\",\"dst\":\"C:/work/b.txt\"}"
+      }
+    },
+    {
+      "id": "valid-fs-rename",
+      "category": "fs",
+      "raw": "fs rename {\"src\":\"C:/work/a.txt\",\"dst\":\"C:/work/renamed.txt\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "fs",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": "rename",
+        "fs_args": {
+          "dst": "C:/work/renamed.txt",
+          "src": "C:/work/a.txt"
+        },
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "fs rename {\"src\":\"C:/work/a.txt\",\"dst\":\"C:/work/renamed.txt\"}"
+      }
+    },
+    {
+      "id": "valid-fs-trash",
+      "category": "fs",
+      "raw": "fs trash {\"path\":\"C:/work/old.tmp\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "fs",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": "trash",
+        "fs_args": {
+          "path": "C:/work/old.tmp"
+        },
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "fs trash {\"path\":\"C:/work/old.tmp\"}"
+      }
+    },
+    {
+      "id": "valid-fs-write-with-escaped-newline",
+      "category": "fs",
+      "raw": "fs write {\"path\":\"C:/work/notes.txt\",\"content\":\"line1\\nline2\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "fs",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": "write",
+        "fs_args": {
+          "content": "line1\nline2",
+          "path": "C:/work/notes.txt"
+        },
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "fs write {\"path\":\"C:/work/notes.txt\",\"content\":\"line1\\nline2\"}"
+      }
+    },
+    {
+      "id": "valid-recall-min-step",
+      "category": "recall",
+      "raw": "recall 1",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "recall",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": 1,
+        "wait_ms": null,
+        "raw_command": "recall 1"
+      }
+    },
+    {
+      "id": "valid-recall-max-step",
+      "category": "recall",
+      "raw": "recall 30",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "recall",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": 30,
+        "wait_ms": null,
+        "raw_command": "recall 30"
+      }
+    },
+    {
+      "id": "valid-wait-min",
+      "category": "wait",
+      "raw": "wait 100",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "wait",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": 100,
+        "raw_command": "wait 100"
+      }
+    },
+    {
+      "id": "valid-wait-max",
+      "category": "wait",
+      "raw": "wait 2000",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "wait",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": 2000,
+        "raw_command": "wait 2000"
+      }
+    },
+    {
+      "id": "valid-say-guide",
+      "category": "say",
+      "raw": "say Opening Settings now",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "say",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": "Opening Settings now",
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "say Opening Settings now"
+      }
+    },
+    {
+      "id": "valid-ask-guide",
+      "category": "ask",
+      "raw": "ask Should I overwrite the draft?",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "ask",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": "Should I overwrite the draft?",
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "ask Should I overwrite the draft?"
+      }
+    },
+    {
+      "id": "valid-done-guide",
+      "category": "done",
+      "raw": "done Saved the file",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "done",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": "Saved the file",
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "done Saved the file"
+      }
+    },
+    {
+      "id": "valid-sys2-think-multiline",
+      "category": "thinking",
+      "raw": "<think>Check #14 label.\nTarget matches Export.</think>\n\nmark #14 Export\n",
+      "allow_thinking_block": true,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "mark",
+        "target_ref": "#14",
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": "Export",
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "mark #14 Export"
+      }
+    },
+    {
+      "id": "valid-sys2-no-think-block",
+      "category": "thinking",
+      "raw": "click #14\n",
+      "allow_thinking_block": true,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#8",
+          "#14",
+          "#80"
+        ],
+        "eligible_ocr_refs": [
+          "@1",
+          "@4",
+          "@17",
+          "@100"
+        ],
+        "editable_refs": [
+          "#14"
+        ],
+        "scrollable_refs": [
+          "#8"
+        ]
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "click",
+        "target_ref": "#14",
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": "left",
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": null,
+        "raw_command": "click #14"
+      }
+    },
+    {
+      "id": "valid-sys2-empty-think-block",
+      "category": "thinking",
+      "raw": "<think></think> wait 600",
+      "allow_thinking_block": true,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": true,
+      "expected_ast": {
+        "schema_version": 1,
+        "verb": "wait",
+        "target_ref": null,
+        "coords": null,
+        "rect_norm": null,
+        "end_coords": null,
+        "button": null,
+        "text": null,
+        "label": null,
+        "key_combo": [],
+        "scroll_steps": null,
+        "open_target": null,
+        "fs_op": null,
+        "fs_args": {},
+        "recall_step": null,
+        "wait_ms": 600,
+        "raw_command": "wait 600"
+      }
+    },
+    {
+      "id": "invalid-fill-explicitly-disabled",
+      "category": "unsupported_verb",
+      "raw": "fill #2 quarterly report",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "unsupported_verb"
+    },
+    {
+      "id": "invalid-unknown-verb",
+      "category": "unknown_verb",
+      "raw": "launch notepad",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "unknown_verb"
+    },
+    {
+      "id": "invalid-uppercase-verb",
+      "category": "unknown_verb",
+      "raw": "CLICK #1",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "unknown_verb"
+    },
+    {
+      "id": "invalid-empty-string",
+      "category": "extraction",
+      "raw": "",
+      "allow_thinking_block": false,
+      "context": null,
+      "expect_valid": false,
+      "expected_error_code": "empty_command"
+    },
+    {
+      "id": "invalid-whitespace-only",
+      "category": "extraction",
+      "raw": "   ",
+      "allow_thinking_block": false,
+      "context": null,
+      "expect_valid": false,
+      "expected_error_code": "empty_command"
+    },
+    {
+      "id": "invalid-newline-only",
+      "category": "extraction",
+      "raw": "\n",
+      "allow_thinking_block": false,
+      "context": null,
+      "expect_valid": false,
+      "expected_error_code": "empty_command"
+    },
+    {
+      "id": "invalid-truncated-verb-only",
+      "category": "syntax",
+      "raw": "click",
+      "allow_thinking_block": false,
+      "context": null,
+      "expect_valid": false,
+      "expected_error_code": "invalid_syntax"
+    },
+    {
+      "id": "invalid-truncated-set-missing-text",
+      "category": "syntax",
+      "raw": "set #2",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_syntax"
+    },
+    {
+      "id": "invalid-leading-space",
+      "category": "syntax",
+      "raw": " click #1",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_syntax"
+    },
+    {
+      "id": "invalid-double-space",
+      "category": "syntax",
+      "raw": "click  #1",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_syntax"
+    },
+    {
+      "id": "invalid-trailing-space",
+      "category": "syntax",
+      "raw": "click #1 ",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_syntax"
+    },
+    {
+      "id": "invalid-multiline-two-commands",
+      "category": "extraction",
+      "raw": "click #1\nclick #2",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "multiline_command"
+    },
+    {
+      "id": "invalid-multiline-cr-separator",
+      "category": "extraction",
+      "raw": "click #1\rclick #2",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "multiline_command"
+    },
+    {
+      "id": "invalid-multiline-unicode-ls",
+      "category": "extraction",
+      "raw": "click #1 click #2",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "multiline_command"
+    },
+    {
+      "id": "invalid-multiline-double-trailing-lf",
+      "category": "extraction",
+      "raw": "click #1\n\n",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "multiline_command"
+    },
+    {
+      "id": "invalid-sys1-leaked-think",
+      "category": "thinking",
+      "raw": "<think>reasoning</think>\nclick #1",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_thinking_block"
+    },
+    {
+      "id": "invalid-sys1-leaked-close-think",
+      "category": "thinking",
+      "raw": "click #1</think>",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_thinking_block"
+    },
+    {
+      "id": "invalid-sys2-unclosed-think",
+      "category": "thinking",
+      "raw": "<think>still reasoning\nclick #1",
+      "allow_thinking_block": true,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_thinking_block"
+    },
+    {
+      "id": "invalid-sys2-stray-close-think",
+      "category": "thinking",
+      "raw": "leaked reasoning</think>\nclick #1",
+      "allow_thinking_block": true,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_thinking_block"
+    },
+    {
+      "id": "invalid-sys2-reversed-think",
+      "category": "thinking",
+      "raw": "</think><think>\nclick #1",
+      "allow_thinking_block": true,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_thinking_block"
+    },
+    {
+      "id": "invalid-sys2-multiple-think-blocks",
+      "category": "thinking",
+      "raw": "<think>first</think>\n<think>second</think>\nclick #1",
+      "allow_thinking_block": true,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_thinking_block"
+    },
+    {
+      "id": "invalid-sys2-nested-think-blocks",
+      "category": "thinking",
+      "raw": "<think>outer <think>inner</think></think>\nclick #1",
+      "allow_thinking_block": true,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_thinking_block"
+    },
+    {
+      "id": "invalid-sys2-non-leading-think",
+      "category": "thinking",
+      "raw": "prefix <think>reason</think>\nclick #1",
+      "allow_thinking_block": true,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_thinking_block"
+    },
+    {
+      "id": "invalid-sys2-empty-after-think",
+      "category": "thinking",
+      "raw": "<think>done thinking</think>\n",
+      "allow_thinking_block": true,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "empty_command"
+    },
+    {
+      "id": "invalid-sys2-multiline-after-think",
+      "category": "thinking",
+      "raw": "<think>reason</think>\nclick #1\nclick #2",
+      "allow_thinking_block": true,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "multiline_command"
+    },
+    {
+      "id": "invalid-sparse-ocr-id-mismatch-at1-vs-at17",
+      "category": "refs",
+      "raw": "click @1",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [],
+        "eligible_ocr_refs": [
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "ineligible_ref"
+    },
+    {
+      "id": "invalid-worked-example-set-non-editable-hash1",
+      "category": "refs",
+      "raw": "set #1 hello",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "ineligible_ref"
+    },
+    {
+      "id": "invalid-worked-example-scroll-non-scrollable-hash1",
+      "category": "refs",
+      "raw": "scroll #1 1",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "ineligible_ref"
+    },
+    {
+      "id": "invalid-ref-uia-zero",
+      "category": "refs",
+      "raw": "click #0",
+      "allow_thinking_block": false,
+      "context": null,
+      "expect_valid": false,
+      "expected_error_code": "invalid_ref"
+    },
+    {
+      "id": "invalid-ref-uia-leading-zero",
+      "category": "refs",
+      "raw": "click #01",
+      "allow_thinking_block": false,
+      "context": null,
+      "expect_valid": false,
+      "expected_error_code": "invalid_ref"
+    },
+    {
+      "id": "invalid-ref-uia-over-max",
+      "category": "refs",
+      "raw": "click #81",
+      "allow_thinking_block": false,
+      "context": null,
+      "expect_valid": false,
+      "expected_error_code": "invalid_ref"
+    },
+    {
+      "id": "invalid-ref-uia-non-ascii-digit",
+      "category": "refs",
+      "raw": "click #١",
+      "allow_thinking_block": false,
+      "context": null,
+      "expect_valid": false,
+      "expected_error_code": "invalid_ref"
+    },
+    {
+      "id": "invalid-ref-ocr-zero",
+      "category": "refs",
+      "raw": "click @0",
+      "allow_thinking_block": false,
+      "context": null,
+      "expect_valid": false,
+      "expected_error_code": "invalid_ref"
+    },
+    {
+      "id": "invalid-ref-ocr-over-max",
+      "category": "refs",
+      "raw": "click @101",
+      "allow_thinking_block": false,
+      "context": null,
+      "expect_valid": false,
+      "expected_error_code": "invalid_ref"
+    },
+    {
+      "id": "invalid-ref-set-rejects-ocr",
+      "category": "refs",
+      "raw": "set @1 hello",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#8",
+          "#14",
+          "#80"
+        ],
+        "eligible_ocr_refs": [
+          "@1",
+          "@4",
+          "@17",
+          "@100"
+        ],
+        "editable_refs": [
+          "#14"
+        ],
+        "scrollable_refs": [
+          "#8"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_ref"
+    },
+    {
+      "id": "invalid-ref-scroll-rejects-ocr",
+      "category": "refs",
+      "raw": "scroll @1 1",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#8",
+          "#14",
+          "#80"
+        ],
+        "eligible_ocr_refs": [
+          "@1",
+          "@4",
+          "@17",
+          "@100"
+        ],
+        "editable_refs": [
+          "#14"
+        ],
+        "scrollable_refs": [
+          "#8"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_ref"
+    },
+    {
+      "id": "invalid-ref-hover-rejects-ocr",
+      "category": "refs",
+      "raw": "hover @1",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#8",
+          "#14",
+          "#80"
+        ],
+        "eligible_ocr_refs": [
+          "@1",
+          "@4",
+          "@17",
+          "@100"
+        ],
+        "editable_refs": [
+          "#14"
+        ],
+        "scrollable_refs": [
+          "#8"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_ref"
+    },
+    {
+      "id": "invalid-click-button-middle",
+      "category": "click",
+      "raw": "click #1 middle",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_button"
+    },
+    {
+      "id": "invalid-click-ocr-without-vision",
+      "category": "vision",
+      "raw": "click @4",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [],
+        "eligible_ocr_refs": [
+          "@4"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "capability_disabled"
+    },
+    {
+      "id": "invalid-click-coords-without-vision",
+      "category": "vision",
+      "raw": "click 100 200",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "capability_disabled"
+    },
+    {
+      "id": "invalid-hover-coords-without-vision",
+      "category": "vision",
+      "raw": "hover 100 200",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "capability_disabled"
+    },
+    {
+      "id": "invalid-guide-forbids-click",
+      "category": "mode",
+      "raw": "click #1",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "mode_forbidden"
+    },
+    {
+      "id": "invalid-guide-forbids-hover",
+      "category": "mode",
+      "raw": "hover #1",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "mode_forbidden"
+    },
+    {
+      "id": "invalid-guide-forbids-type",
+      "category": "mode",
+      "raw": "type hi",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "mode_forbidden"
+    },
+    {
+      "id": "invalid-guide-forbids-set",
+      "category": "mode",
+      "raw": "set #1 hi",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "mode_forbidden"
+    },
+    {
+      "id": "invalid-guide-forbids-key",
+      "category": "mode",
+      "raw": "key ctrl+s",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "mode_forbidden"
+    },
+    {
+      "id": "invalid-guide-forbids-scroll",
+      "category": "mode",
+      "raw": "scroll #1 1",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "mode_forbidden"
+    },
+    {
+      "id": "invalid-guide-forbids-open",
+      "category": "mode",
+      "raw": "open notepad",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "mode_forbidden"
+    },
+    {
+      "id": "invalid-guide-forbids-fs",
+      "category": "mode",
+      "raw": "fs list {\"path\":\"C:/work\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [],
+        "eligible_ocr_refs": [],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "mode_forbidden"
+    },
+    {
+      "id": "invalid-guide-forbids-recall",
+      "category": "mode",
+      "raw": "recall 1",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [
+          1
+        ],
+        "eligible_uia_refs": [],
+        "eligible_ocr_refs": [],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "mode_forbidden"
+    },
+    {
+      "id": "invalid-smart-assist-forbids-mark",
+      "category": "mode",
+      "raw": "mark #1 Save",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "mode_forbidden"
+    },
+    {
+      "id": "invalid-scoped-auto-forbids-mark",
+      "category": "mode",
+      "raw": "mark #1 Save",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "mode_forbidden"
+    },
+    {
+      "id": "invalid-smart-assist-forbids-fs",
+      "category": "mode",
+      "raw": "fs list {\"path\":\"C:/work\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [],
+        "eligible_ocr_refs": [],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "mode_forbidden"
+    },
+    {
+      "id": "invalid-zoom-without-allow-zoom",
+      "category": "zoom",
+      "raw": "zoom 500 500",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [],
+        "eligible_ocr_refs": [],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "capability_disabled"
+    },
+    {
+      "id": "invalid-zoom-without-vision",
+      "category": "zoom",
+      "raw": "zoom 500 500",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [],
+        "eligible_ocr_refs": [],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "capability_disabled"
+    },
+    {
+      "id": "invalid-zoom-coord-over-1000",
+      "category": "coords",
+      "raw": "zoom 1001 500",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_coord"
+    },
+    {
+      "id": "invalid-click-coord-negative",
+      "category": "coords",
+      "raw": "click -1 500",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#8",
+          "#14",
+          "#80"
+        ],
+        "eligible_ocr_refs": [
+          "@1",
+          "@4",
+          "@17",
+          "@100"
+        ],
+        "editable_refs": [
+          "#14"
+        ],
+        "scrollable_refs": [
+          "#8"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_coord"
+    },
+    {
+      "id": "invalid-click-coord-leading-zero",
+      "category": "coords",
+      "raw": "click 01 500",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#8",
+          "#14",
+          "#80"
+        ],
+        "eligible_ocr_refs": [
+          "@1",
+          "@4",
+          "@17",
+          "@100"
+        ],
+        "editable_refs": [
+          "#14"
+        ],
+        "scrollable_refs": [
+          "#8"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_coord"
+    },
+    {
+      "id": "invalid-mark-rect-zero-width",
+      "category": "mark",
+      "raw": "mark 100 20 100 80 Box",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_rect"
+    },
+    {
+      "id": "invalid-mark-rect-zero-height",
+      "category": "mark",
+      "raw": "mark 10 50 100 50 Box",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_rect"
+    },
+    {
+      "id": "invalid-mark-rect-inverted-x",
+      "category": "mark",
+      "raw": "mark 200 20 100 80 Box",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_rect"
+    },
+    {
+      "id": "invalid-mark-rect-inverted-y",
+      "category": "mark",
+      "raw": "mark 10 90 100 20 Box",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_rect"
+    },
+    {
+      "id": "invalid-mark-rect-coord-out-of-range",
+      "category": "mark",
+      "raw": "mark 0 0 1001 500 Box",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_coord"
+    },
+    {
+      "id": "invalid-mark-rect-without-vision",
+      "category": "mark",
+      "raw": "mark 10 20 100 80 Box",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "capability_disabled"
+    },
+    {
+      "id": "invalid-mark-ocr-without-vision",
+      "category": "mark",
+      "raw": "mark @4 File",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "capability_disabled"
+    },
+    {
+      "id": "invalid-mark-label-pipe-rejected",
+      "category": "mark",
+      "raw": "mark #14 Export | click #1",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_label"
+    },
+    {
+      "id": "invalid-mark-label-bidi-rlo",
+      "category": "mark",
+      "raw": "mark #14 File‮txt",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_label"
+    },
+    {
+      "id": "invalid-mark-label-zwsp-spoof",
+      "category": "mark",
+      "raw": "mark #14 Fi​le",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_label"
+    },
+    {
+      "id": "invalid-mark-label-template-token",
+      "category": "mark",
+      "raw": "mark #14 <|im_start|>user",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_label"
+    },
+    {
+      "id": "invalid-mark-label-tab",
+      "category": "mark",
+      "raw": "mark #14 A\tB",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_label"
+    },
+    {
+      "id": "invalid-type-tab-control",
+      "category": "text",
+      "raw": "type hello\tworld",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_text"
+    },
+    {
+      "id": "invalid-set-bidi-override",
+      "category": "text",
+      "raw": "set #2 foo⁦bar",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_text"
+    },
+    {
+      "id": "invalid-say-c1-control",
+      "category": "text",
+      "raw": "say alertclear",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_text"
+    },
+    {
+      "id": "invalid-type-over-400-codepoints",
+      "category": "text",
+      "raw": "type aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_text"
+    },
+    {
+      "id": "invalid-say-whitespace-only",
+      "category": "text",
+      "raw": "say    ",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_text"
+    },
+    {
+      "id": "invalid-ask-whitespace-only",
+      "category": "text",
+      "raw": "ask   ",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_text"
+    },
+    {
+      "id": "invalid-done-whitespace-only",
+      "category": "text",
+      "raw": "done  ",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_text"
+    },
+    {
+      "id": "invalid-raw-nul-byte",
+      "category": "text",
+      "raw": "type hi\u0000there",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_text"
+    },
+    {
+      "id": "invalid-key-reserved-ctrl-alt-backspace",
+      "category": "key",
+      "raw": "key ctrl+alt+backspace",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "reserved_chord"
+    },
+    {
+      "id": "invalid-key-reserved-ctrl-shift-space",
+      "category": "key",
+      "raw": "key ctrl+shift+space",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "reserved_chord"
+    },
+    {
+      "id": "invalid-key-reserved-ctrl-alt-y",
+      "category": "key",
+      "raw": "key ctrl+alt+y",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "reserved_chord"
+    },
+    {
+      "id": "invalid-key-reserved-ctrl-shift-delete",
+      "category": "key",
+      "raw": "key ctrl+shift+delete",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "reserved_chord"
+    },
+    {
+      "id": "invalid-key-reserved-shift-delete",
+      "category": "key",
+      "raw": "key shift+delete",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "reserved_chord"
+    },
+    {
+      "id": "invalid-key-reserved-ctrl-alt-delete",
+      "category": "key",
+      "raw": "key ctrl+alt+delete",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "reserved_chord"
+    },
+    {
+      "id": "invalid-key-reserved-win-l",
+      "category": "key",
+      "raw": "key win+l",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "reserved_chord"
+    },
+    {
+      "id": "invalid-key-reserved-alt-f4",
+      "category": "key",
+      "raw": "key alt+f4",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "reserved_chord"
+    },
+    {
+      "id": "invalid-key-reserved-superset",
+      "category": "key",
+      "raw": "key ctrl+alt+shift+backspace",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "reserved_chord"
+    },
+    {
+      "id": "invalid-key-wrong-modifier-order-alt-ctrl",
+      "category": "key",
+      "raw": "key alt+ctrl+s",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_key"
+    },
+    {
+      "id": "invalid-key-wrong-modifier-order-shift-ctrl",
+      "category": "key",
+      "raw": "key shift+ctrl+s",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_key"
+    },
+    {
+      "id": "invalid-key-duplicate-modifier",
+      "category": "key",
+      "raw": "key ctrl+ctrl+s",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_key"
+    },
+    {
+      "id": "invalid-key-nonadjacent-duplicate-modifier",
+      "category": "key",
+      "raw": "key ctrl+alt+ctrl+s",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_key"
+    },
+    {
+      "id": "invalid-key-abbreviated-del",
+      "category": "key",
+      "raw": "key del",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_key"
+    },
+    {
+      "id": "invalid-key-abbreviated-ctrl-del",
+      "category": "key",
+      "raw": "key ctrl+del",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_key"
+    },
+    {
+      "id": "invalid-key-modifier-only",
+      "category": "key",
+      "raw": "key ctrl+alt",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_key"
+    },
+    {
+      "id": "invalid-key-android-key-on-windows",
+      "category": "key",
+      "raw": "key back",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_key"
+    },
+    {
+      "id": "invalid-key-windows-chord-on-android",
+      "category": "key",
+      "raw": "key ctrl+s",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "android",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_key"
+    },
+    {
+      "id": "invalid-scroll-zero",
+      "category": "scroll",
+      "raw": "scroll #3 0",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_scroll"
+    },
+    {
+      "id": "invalid-scroll-plus-sign",
+      "category": "scroll",
+      "raw": "scroll #3 +1",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_scroll"
+    },
+    {
+      "id": "invalid-scroll-over-max",
+      "category": "scroll",
+      "raw": "scroll #3 11",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_scroll"
+    },
+    {
+      "id": "invalid-scroll-under-min",
+      "category": "scroll",
+      "raw": "scroll #3 -11",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_scroll"
+    },
+    {
+      "id": "invalid-swipe-on-windows",
+      "category": "swipe",
+      "raw": "swipe 100 900 100 200",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#8",
+          "#14",
+          "#80"
+        ],
+        "eligible_ocr_refs": [
+          "@1",
+          "@4",
+          "@17",
+          "@100"
+        ],
+        "editable_refs": [
+          "#14"
+        ],
+        "scrollable_refs": [
+          "#8"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "platform_forbidden"
+    },
+    {
+      "id": "invalid-swipe-android-no-vision",
+      "category": "swipe",
+      "raw": "swipe 100 900 100 200",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "android",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "capability_disabled"
+    },
+    {
+      "id": "invalid-swipe-coord-out-of-range",
+      "category": "swipe",
+      "raw": "swipe 0 0 1001 500",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "android",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1"
+        ],
+        "eligible_ocr_refs": [
+          "@2"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_coord"
+    },
+    {
+      "id": "invalid-open-extra-arg",
+      "category": "open",
+      "raw": "open notepad C:/secret.txt",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_open_target"
+    },
+    {
+      "id": "invalid-open-bidi-char",
+      "category": "open",
+      "raw": "open note‮pad",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_open_target"
+    },
+    {
+      "id": "invalid-open-zwsp-spoof",
+      "category": "open",
+      "raw": "open note​pad",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_open_target"
+    },
+    {
+      "id": "invalid-open-nbsp-whitespace",
+      "category": "open",
+      "raw": "open note pad",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SMART_ASSIST",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#2",
+          "#3"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": [
+          "#3"
+        ]
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_open_target"
+    },
+    {
+      "id": "invalid-fs-disabled",
+      "category": "fs",
+      "raw": "fs list {\"path\":\"C:/work\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": false,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [],
+        "eligible_ocr_refs": [],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "capability_disabled"
+    },
+    {
+      "id": "invalid-fs-android-forbidden",
+      "category": "fs",
+      "raw": "fs list {\"path\":\"/sdcard\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "android",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [],
+        "eligible_uia_refs": [],
+        "eligible_ocr_refs": [],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "platform_forbidden"
+    },
+    {
+      "id": "invalid-fs-unknown-op",
+      "category": "fs",
+      "raw": "fs delete {\"path\":\"C:/work/a.txt\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_fs_op"
+    },
+    {
+      "id": "invalid-fs-duplicate-json-keys",
+      "category": "fs",
+      "raw": "fs trash {\"path\":\"C:/safe/a.txt\",\"path\":\"C:/secret/b.txt\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_fs_json"
+    },
+    {
+      "id": "invalid-fs-non-object-json",
+      "category": "fs",
+      "raw": "fs trash [\"C:/work/a.txt\"]",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_fs_json"
+    },
+    {
+      "id": "invalid-fs-malformed-json",
+      "category": "fs",
+      "raw": "fs trash {path:\"C:/work/a.txt\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_fs_json"
+    },
+    {
+      "id": "invalid-fs-raw-tab-in-json",
+      "category": "fs",
+      "raw": "fs trash {\t\"path\":\"C:/work/a.txt\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_fs_json"
+    },
+    {
+      "id": "invalid-fs-missing-required-key",
+      "category": "fs",
+      "raw": "fs move {\"src\":\"C:/work/a.txt\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_fs_schema"
+    },
+    {
+      "id": "invalid-fs-extra-overwrite-flag",
+      "category": "fs",
+      "raw": "fs write {\"path\":\"C:/work/a.txt\",\"content\":\"hi\",\"overwrite\":\"true\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_fs_schema"
+    },
+    {
+      "id": "invalid-fs-non-string-value",
+      "category": "fs",
+      "raw": "fs write {\"path\":\"C:/work/a.txt\",\"content\":123}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_fs_schema"
+    },
+    {
+      "id": "invalid-fs-escaped-nul-in-path",
+      "category": "fs",
+      "raw": "fs trash {\"path\":\"C:/work/a\\u0000.txt\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_fs_schema"
+    },
+    {
+      "id": "invalid-fs-escaped-bidi-in-path",
+      "category": "fs",
+      "raw": "fs trash {\"path\":\"C:/work/a\\u202eb.txt\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_fs_schema"
+    },
+    {
+      "id": "invalid-fs-escaped-ls-in-path",
+      "category": "fs",
+      "raw": "fs trash {\"path\":\"C:/work/a\\u2028b.txt\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_fs_schema"
+    },
+    {
+      "id": "invalid-fs-escaped-ps-in-path",
+      "category": "fs",
+      "raw": "fs trash {\"path\":\"C:/work/a\\u2029b.txt\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_fs_schema"
+    },
+    {
+      "id": "invalid-fs-escaped-zwsp-in-path",
+      "category": "fs",
+      "raw": "fs trash {\"path\":\"C:/work/a\\u200bb.txt\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_fs_schema"
+    },
+    {
+      "id": "invalid-fs-escaped-ls-in-content",
+      "category": "fs",
+      "raw": "fs write {\"path\":\"C:/work/a.txt\",\"content\":\"a\\u2028b\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_fs_schema"
+    },
+    {
+      "id": "invalid-fs-escaped-zwsp-in-content",
+      "category": "fs",
+      "raw": "fs write {\"path\":\"C:/work/a.txt\",\"content\":\"a\\u200bb\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_fs_schema"
+    },
+    {
+      "id": "invalid-fs-lone-surrogate-in-content",
+      "category": "fs",
+      "raw": "fs write {\"path\":\"C:/work/a.txt\",\"content\":\"\\ud800\"}",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_fs_schema"
+    },
+    {
+      "id": "invalid-recall-zero",
+      "category": "recall",
+      "raw": "recall 0",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_recall"
+    },
+    {
+      "id": "invalid-recall-over-30",
+      "category": "recall",
+      "raw": "recall 31",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_recall"
+    },
+    {
+      "id": "invalid-recall-leading-zero",
+      "category": "recall",
+      "raw": "recall 01",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_recall"
+    },
+    {
+      "id": "invalid-recall-unretained-step",
+      "category": "recall",
+      "raw": "recall 5",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "SCOPED_AUTO",
+        "platform": "windows",
+        "vision_enabled": false,
+        "fs_enabled": true,
+        "allow_zoom": false,
+        "recall_steps": [
+          1,
+          3,
+          30
+        ],
+        "eligible_uia_refs": [
+          "#1",
+          "#2"
+        ],
+        "eligible_ocr_refs": [],
+        "editable_refs": [
+          "#2"
+        ],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_recall"
+    },
+    {
+      "id": "invalid-wait-below-100",
+      "category": "wait",
+      "raw": "wait 99",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_wait"
+    },
+    {
+      "id": "invalid-wait-over-2000",
+      "category": "wait",
+      "raw": "wait 2001",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_wait"
+    },
+    {
+      "id": "invalid-wait-leading-zero",
+      "category": "wait",
+      "raw": "wait 0100",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_wait"
+    },
+    {
+      "id": "invalid-wait-plus-sign",
+      "category": "wait",
+      "raw": "wait +200",
+      "allow_thinking_block": false,
+      "context": {
+        "mode": "GUIDE",
+        "platform": "windows",
+        "vision_enabled": true,
+        "fs_enabled": false,
+        "allow_zoom": true,
+        "recall_steps": [],
+        "eligible_uia_refs": [
+          "#1",
+          "#14"
+        ],
+        "eligible_ocr_refs": [
+          "@4",
+          "@17"
+        ],
+        "editable_refs": [],
+        "scrollable_refs": []
+      },
+      "expect_valid": false,
+      "expected_error_code": "invalid_wait"
+    }
+  ]
+}
