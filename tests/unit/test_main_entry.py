@@ -63,3 +63,107 @@ class MainEntryTests(unittest.TestCase):
                 ]
             )
             self.assertNotEqual(rc, 0)
+
+    def test_resolve_guide_profile_uses_admission_and_falls_back_cleanly(self) -> None:
+        from kaya.__main__ import resolve_guide_profile
+        from kaya.brain.server_manager import LaunchSpec, ModelProfileKind
+        from kaya.config import KayaSettings, load_binary_manifest
+        from kaya.core.admission import Sample
+        from kaya.platform_win32 import PowerSource
+
+        class _NoopLauncher:
+            def start(self, spec: LaunchSpec) -> int:
+                _ = spec
+                return 1
+
+            def stop(self, *, timeout_ms: int = 2000) -> bool:
+                _ = timeout_ms
+                return True
+
+            def is_running(self) -> bool:
+                return False
+
+        manifest = load_binary_manifest()
+        settings = KayaSettings.from_manifest(manifest)
+        launcher = _NoopLauncher()
+
+        # 1) AC with ample RAM + Commit + GPU -> admits AC_4B_CUDA
+        rich = Sample(
+            captured_ms=1000,
+            available_ram=8_000_000_000,
+            commit_limit=24_000_000_000,
+            committed=8_000_000_000,
+            gpu_budget=5_500_000_000,
+            gpu_used=500_000_000,
+            gpu_owner="llama-server",
+        )
+        self.assertIs(
+            resolve_guide_profile(
+                requested="auto",
+                power=PowerSource.AC,
+                sample=rich,
+                now_ms=1100,
+                settings=settings,
+                manifest=manifest,
+                launcher=launcher,
+            ),
+            ModelProfileKind.AC_4B_CUDA,
+        )
+
+        # 2) AC with tight VRAM (or missing GPU telemetry) -> falls back to BATTERY_0_8B_CPU
+        tight_gpu = Sample(
+            captured_ms=1000,
+            available_ram=4_000_000_000,
+            commit_limit=24_000_000_000,
+            committed=8_000_000_000,
+            gpu_budget=3_000_000_000,
+            gpu_used=1_000_000_000,
+            gpu_owner="llama-server",
+        )
+        self.assertIs(
+            resolve_guide_profile(
+                requested="auto",
+                power=PowerSource.AC,
+                sample=tight_gpu,
+                now_ms=1100,
+                settings=settings,
+                manifest=manifest,
+                launcher=launcher,
+            ),
+            ModelProfileKind.BATTERY_0_8B_CPU,
+        )
+
+        # 3) AC with severely exhausted RAM -> UNAVAILABLE (fail closed)
+        exhausted = Sample(
+            captured_ms=1000,
+            available_ram=256_000_000,
+            commit_limit=8_000_000_000,
+            committed=7_800_000_000,
+        )
+        self.assertIs(
+            resolve_guide_profile(
+                requested="auto",
+                power=PowerSource.AC,
+                sample=exhausted,
+                now_ms=1100,
+                settings=settings,
+                manifest=manifest,
+                launcher=launcher,
+            ),
+            ModelProfileKind.UNAVAILABLE,
+        )
+
+        # 4) BATTERY / UNKNOWN power never admits AC_4B_CUDA even with rich sample
+        for pwr in (PowerSource.BATTERY, PowerSource.UNKNOWN):
+            self.assertIs(
+                resolve_guide_profile(
+                    requested="auto",
+                    power=pwr,
+                    sample=rich,
+                    now_ms=1100,
+                    settings=settings,
+                    manifest=manifest,
+                    launcher=launcher,
+                ),
+                ModelProfileKind.BATTERY_0_8B_CPU,
+            )

@@ -165,3 +165,46 @@ class WatchdogRunnerTests(unittest.TestCase):
 
         # 3) Truncated buffer returns None safely
         self.assertIsNone(decode_raw_input_buffer(b"\x00" * 8, now_qpc_ms=700, cursor_xy=(0, 0)))
+
+    def test_core_heartbeat_thread_beats_sole_writer_and_tracks_gap(self) -> None:
+        import time
+
+        from kaya.watchdog.shm import (
+            SHM_TOTAL_SIZE,
+            ArmedState,
+            CoreHeartbeatThread,
+            ShmReadStatus,
+            init_shm_buffer,
+            read_core_line,
+            write_core_line,
+        )
+
+        sid = b"kaya-hb-thread!!"
+        buf = bytearray(SHM_TOTAL_SIZE)
+        init_shm_buffer(buf, session_id=sid)
+
+        clock_ms = [100]
+
+        def _now_qpc() -> int:
+            clock_ms[0] += 20
+            return clock_ms[0]
+
+        hb = CoreHeartbeatThread(
+            write_fn=lambda payload: write_core_line(buf, payload),
+            qpc_ms_fn=_now_qpc,
+            armed_state_fn=lambda: ArmedState.GUIDE,
+            interval_s=0.01,
+        )
+        hb.start()
+        try:
+            time.sleep(0.08)
+        finally:
+            hb.stop(timeout_s=1.0)
+
+        self.assertGreaterEqual(hb.beats, 3)
+        self.assertGreaterEqual(hb.max_gap_ms, 0.0)
+        res = read_core_line(buf, expected_session_id=sid)
+        self.assertIs(res.status, ShmReadStatus.OK)
+        assert res.snapshot is not None
+        self.assertIs(res.snapshot.armed_state, ArmedState.GUIDE)
+        self.assertGreater(res.snapshot.core_heartbeat_qpc, 100)

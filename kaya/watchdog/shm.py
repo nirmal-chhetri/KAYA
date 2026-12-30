@@ -1126,3 +1126,109 @@ if sys.platform == "win32":
 else:
     def _win32_memory_fence() -> None:
         return None
+
+
+_THREAD_PRIORITY_HIGHEST: int = 2
+
+
+class CoreHeartbeatThread:
+    """Single-writer elevated-priority Core Line 0 heartbeat producer.
+
+    Publishes one initial beat synchronously before starting its background thread
+    so WatchdogShm Cache Line 0 never has concurrent writers, then beats at
+    `interval_s` (default 25 ms, well below the 300 ms WatchdogProc lease) with
+    elevated Win32 thread priority (`THREAD_PRIORITY_HIGHEST`) to resist jitter
+    during CPU-bound local inference.
+    """
+
+    def __init__(
+        self,
+        *,
+        write_fn: Callable[[CoreLineWrite], object],
+        qpc_ms_fn: Callable[[], int],
+        armed_state_fn: Callable[[], ArmedState],
+        interval_s: float = 0.025,
+    ) -> None:
+        if not callable(write_fn):
+            raise TypeError("write_fn must be callable")
+        if not callable(qpc_ms_fn):
+            raise TypeError("qpc_ms_fn must be callable")
+        if not callable(armed_state_fn):
+            raise TypeError("armed_state_fn must be callable")
+        if interval_s <= 0.0:
+            raise ValueError("interval_s must be > 0")
+        self._write_fn = write_fn
+        self._qpc_ms_fn = qpc_ms_fn
+        self._armed_state_fn = armed_state_fn
+        self._interval_s = float(interval_s)
+        self._stop_evt = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._beats: int = 0
+        self._max_gap_ms: float = 0.0
+        self._last_mono: float | None = None
+
+    @property
+    def beats(self) -> int:
+        return self._beats
+
+    @property
+    def max_gap_ms(self) -> float:
+        return self._max_gap_ms
+
+    def _beat_once(self) -> None:
+        import time
+
+        now_mono = time.monotonic()
+        if self._last_mono is not None:
+            gap_ms = (now_mono - self._last_mono) * 1000.0
+            self._max_gap_ms = max(self._max_gap_ms, gap_ms)
+        self._last_mono = now_mono
+        self._write_fn(
+            CoreLineWrite(
+                armed_state=self._armed_state_fn(),
+                core_epoch=0,
+                inject_active_until_qpc=0,
+                expected_cursor_xy=(0, 0),
+                esc_allow_until_qpc=0,
+                core_heartbeat_qpc=self._qpc_ms_fn(),
+                active_modifiers_mask=0,
+                halt_ack_epoch=0,
+            )
+        )
+        self._beats += 1
+
+    def _elevate_current_thread(self) -> None:
+        if sys.platform != "win32":
+            return
+        try:
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.GetCurrentThread.argtypes = []
+            k32.GetCurrentThread.restype = wintypes.HANDLE
+            k32.SetThreadPriority.argtypes = [wintypes.HANDLE, ctypes.c_int]
+            k32.SetThreadPriority.restype = wintypes.BOOL
+            k32.SetThreadPriority(k32.GetCurrentThread(), _THREAD_PRIORITY_HIGHEST)
+        except OSError:
+            pass
+
+    def _run(self) -> None:
+        self._elevate_current_thread()
+        while not self._stop_evt.wait(self._interval_s):
+            self._beat_once()
+
+    def start(self) -> None:
+        """Publish initial Line 0 snapshot synchronously, then start sole-writer loop."""
+        if self._thread is not None:
+            raise RuntimeError("CoreHeartbeatThread already started")
+        self._stop_evt.clear()
+        self._beat_once()
+        self._thread = threading.Thread(
+            target=self._run, name="kaya-core-heartbeat", daemon=True
+        )
+        self._thread.start()
+
+    def stop(self, *, timeout_s: float = 1.0) -> None:
+        """Stop the background heartbeat thread cleanly."""
+        self._stop_evt.set()
+        if self._thread is not None:
+            self._thread.join(timeout=timeout_s)
+            self._thread = None

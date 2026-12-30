@@ -319,3 +319,40 @@ def validate_public_lookup_url(url: str) -> str:
     if _ALPHA_TLD_RE.fullmatch(labels[-1]) is None:
         raise LookupPolicyError(f"non-public or shorthand numeric host forbidden: {host!r}")
     return url
+
+
+def sample_gpu_memory_nvml(*, owner: str = "llama-server") -> object | None:
+    """Read-only NVML GPU memory probe returning GpuMemoryReading or None on failure.
+
+    Only call on AC power when evaluating CUDA admission; never call on BATTERY or
+    CPU-only runs so the discrete GPU is not woken unnecessarily.
+    """
+    from kaya.platform_win32 import GpuMemoryReading
+
+    try:
+        import pynvml  # type: ignore[import-untyped]
+    except Exception:  # noqa: BLE001
+        return None
+
+    initialized = False
+    try:
+        pynvml.nvmlInit()
+        initialized = True
+        handle = pynvml.nvmlDeviceGetHandleByIndex(0)
+        info = pynvml.nvmlDeviceGetMemoryInfo(handle)
+        total = int(info.total)
+        used = int(info.used)
+        free = int(info.free)
+        # Budget represents total usable pool such that budget - used == free.
+        budget = max(used + free, total)
+        if free < 0 or used < 0 or budget < used:
+            return None
+        return GpuMemoryReading(budget_bytes=used + free, used_bytes=used, owner=owner)
+    except Exception:  # noqa: BLE001
+        return None
+    finally:
+        if initialized:
+            from contextlib import suppress
+
+            with suppress(Exception):
+                pynvml.nvmlShutdown()

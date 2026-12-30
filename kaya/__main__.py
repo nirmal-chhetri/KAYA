@@ -13,14 +13,54 @@ import pathlib
 import sys
 from collections.abc import Sequence
 
+from kaya.brain.server_manager import (
+    ModelProfileKind,
+    PowerKind,
+    ServerManager,
+    ServerProcessLauncher,
+)
 from kaya.config import (
     DEFAULT_BINARY_MANIFEST_PATH,
+    BinaryManifest,
+    KayaSettings,
     load_binary_manifest,
     verify_manifest_files,
 )
-from kaya.platform_win32 import enable_per_monitor_dpi_v2, sample_power_status
+from kaya.core.admission import Sample
+from kaya.platform_win32 import (
+    PowerSource,
+    build_sample,
+    enable_per_monitor_dpi_v2,
+    sample_host_memory,
+    sample_power_status,
+)
 
 KAYA_VERSION: str = "0.1.0-slice2-guide"
+
+
+def resolve_guide_profile(
+    *,
+    requested: str,
+    power: PowerSource,
+    sample: Sample | None,
+    now_ms: int,
+    settings: KayaSettings,
+    manifest: BinaryManifest,
+    launcher: ServerProcessLauncher,
+) -> ModelProfileKind:
+    """Resolve --guide model profile using ServerManager admission for 'auto'."""
+    if requested == "cuda":
+        return ModelProfileKind.AC_4B_CUDA
+    if requested == "cpu":
+        return ModelProfileKind.BATTERY_0_8B_CPU
+    if requested != "auto":
+        raise ValueError(f"unsupported profile: {requested!r}")
+    mgr = ServerManager(settings=settings, manifest=manifest, launcher=launcher)
+    return mgr.select_profile(
+        power=PowerKind(power.value),
+        sample=sample,
+        now_ms=now_ms,
+    )
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -109,7 +149,6 @@ def _run_guide_cli(args: argparse.Namespace) -> int:
     import os
     import secrets
     import socket
-    import threading
     import time
     from ctypes import wintypes
 
@@ -117,12 +156,15 @@ def _run_guide_cli(args: argparse.Namespace) -> int:
 
     from kaya.brain.client import LlamaServerClient
     from kaya.brain.conformal import SplitConformalZoomGate, TemperatureScaler
-    from kaya.brain.server_manager import ModelProfileKind, build_llama_server_args
-    from kaya.config import KayaSettings
+    from kaya.brain.server_manager import build_llama_server_args
     from kaya.core.coords import MonitorGeometry
     from kaya.core.schemas import EffectLevel, ExecutionMode, RectPhys
     from kaya.guide_runner import GuideSessionRunner
-    from kaya.inference_adapter import HttpxLoopbackTransport, SupervisedLlamaLauncher
+    from kaya.inference_adapter import (
+        HttpxLoopbackTransport,
+        SupervisedLlamaLauncher,
+        sample_gpu_memory_nvml,
+    )
     from kaya.memory.flight_recorder import FlightRecorder
     from kaya.perception.operator_win32 import Win32GuideOperator, Win32WindowInfoProvider
     from kaya.perception.win32_uia import UiaWorker, Win32ComMtaUiaBackend
@@ -133,7 +175,7 @@ def _run_guide_cli(args: argparse.Namespace) -> int:
     )
     from kaya.platform_win32 import (
         WDA_EXCLUDEFROMCAPTURE,
-        PowerSource,
+        GpuMemoryReading,
         set_and_verify_display_affinity,
     )
     from kaya.runtime_adapters import WatchdogShmHaltProbe
@@ -148,7 +190,7 @@ def _run_guide_cli(args: argparse.Namespace) -> int:
     from kaya.ui.overlay_canvas import OverlayController, create_overlay_canvas_window
     from kaya.watchdog.shm import (
         ArmedState,
-        CoreLineWrite,
+        CoreHeartbeatThread,
         HaltWaitHandle,
         ShmReadStatus,
         WatchdogShm,
@@ -180,23 +222,38 @@ def _run_guide_cli(args: argparse.Namespace) -> int:
             return 1
         target_hwnd = found
 
-    power = sample_power_status()
-    if args.profile == "cuda":
-        profile = ModelProfileKind.AC_4B_CUDA
-    elif args.profile == "cpu":
-        profile = ModelProfileKind.BATTERY_0_8B_CPU
-    else:
-        profile = (
-            ModelProfileKind.AC_4B_CUDA
-            if power is PowerSource.AC
-            else ModelProfileKind.BATTERY_0_8B_CPU
-        )
-
     settings = (
         KayaSettings(artifact_root=args.artifact_root, manifest_path=args.manifest)
         if args.artifact_root is not None
         else KayaSettings.from_manifest(manifest, manifest_path=args.manifest)
     )
+    wd_sup = BoundedChildSupervisor(Win32JobBackend())
+    llm_sup = BoundedChildSupervisor(Win32JobBackend())
+    llm_launcher = SupervisedLlamaLauncher(supervisor=llm_sup, manifest=manifest)
+
+    power = sample_power_status()
+    now_ms_boot = int(time.monotonic() * 1000)
+    gpu_reading: GpuMemoryReading | None = None
+    if args.profile == "auto" and power is PowerSource.AC:
+        raw_gpu = sample_gpu_memory_nvml(owner="llama-server")
+        if isinstance(raw_gpu, GpuMemoryReading):
+            gpu_reading = raw_gpu
+    admission_sample = build_sample(now_ms_boot, sample_host_memory(), gpu=gpu_reading)
+    profile = resolve_guide_profile(
+        requested=args.profile,
+        power=power,
+        sample=admission_sample,
+        now_ms=now_ms_boot,
+        settings=settings,
+        manifest=manifest,
+        launcher=llm_launcher,
+    )
+    if profile is ModelProfileKind.UNAVAILABLE:
+        sys.stderr.write(
+            f"resource admission denied all model profiles (power={power.value})\n"
+        )
+        return 1
+
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.bind(("127.0.0.1", 0))
         llm_port = int(sock.getsockname()[1])
@@ -237,9 +294,6 @@ def _run_guide_cli(args: argparse.Namespace) -> int:
     shm_name = f"Local\\kaya-shm-{tag}"
     halt_name = f"Local\\kaya-halt-{tag}"
     ptt_name = f"Local\\kaya-ptt-{tag}"
-    wd_sup = BoundedChildSupervisor(Win32JobBackend())
-    llm_sup = BoundedChildSupervisor(Win32JobBackend())
-    llm_launcher = SupervisedLlamaLauncher(supervisor=llm_sup, manifest=manifest)
     transport = HttpxLoopbackTransport(host="127.0.0.1", port=llm_port, api_key=llm_key)
     llm_client = LlamaServerClient(
         host="127.0.0.1",
@@ -255,23 +309,13 @@ def _run_guide_cli(args: argparse.Namespace) -> int:
         Win32Event.create(name=ptt_name, manual_reset=False),
         HaltWaitHandle(halt_evt, lambda: None),
     ):
-
-        def _beat_core() -> None:
-            shm.write_core(
-                CoreLineWrite(
-                    armed_state=ArmedState.GUIDE,
-                    core_epoch=0,
-                    inject_active_until_qpc=0,
-                    expected_cursor_xy=(0, 0),
-                    esc_allow_until_qpc=0,
-                    core_heartbeat_qpc=_qpc_ms(),
-                    active_modifiers_mask=0,
-                    halt_ack_epoch=0,
-                )
-            )
-
-        hb_stop = threading.Event()
-        hb_thread: threading.Thread | None = None
+        hb = CoreHeartbeatThread(
+            write_fn=shm.write_core,
+            qpc_ms_fn=_qpc_ms,
+            armed_state_fn=lambda: ArmedState.GUIDE,
+            interval_s=0.025,
+        )
+        hb_started = False
         operator: Win32GuideOperator | None = None
         try:
             # 1. Start llama-server and warm up COM MTA UIA before starting 300ms watchdog lease.
@@ -293,15 +337,9 @@ def _run_guide_cli(args: argparse.Namespace) -> int:
             uia_backend = Win32ComMtaUiaBackend()
             uia_backend.warmup()
 
-            # 2. Publish Core Line 0 and spawn standalone -S WatchdogProc.
-            _beat_core()
-
-            def _heartbeat_loop() -> None:
-                while not hb_stop.wait(0.04):
-                    _beat_core()
-
-            hb_thread = threading.Thread(target=_heartbeat_loop, daemon=True)
-            hb_thread.start()
+            # 2. Publish Core Line 0 via elevated-priority sole-writer thread, then spawn WatchdogProc.
+            hb.start()
+            hb_started = True
 
             wd_script = pathlib.Path(__file__).resolve().parent / "watchdog" / "win32_watchdog.py"
             wd_sup.start(
@@ -431,6 +469,7 @@ def _run_guide_cli(args: argparse.Namespace) -> int:
                             "infer_ms": res.infer_ms,
                             "policy_ms": res.policy_ms,
                             "overlay_visible": overlay_ctrl.state.visible,
+                            "heartbeat_max_gap_ms": round(hb.max_gap_ms, 1),
                             "written_bytes": operator.byte_counters.written_bytes
                             if operator is not None
                             else 0,
@@ -467,9 +506,8 @@ def _run_guide_cli(args: argparse.Namespace) -> int:
                     _emit_turn(line)
             return 0
         finally:
-            hb_stop.set()
-            if hb_thread is not None:
-                hb_thread.join(timeout=1.0)
+            if hb_started:
+                hb.stop(timeout_s=1.0)
             if operator is not None:
                 operator.close()
             llm_launcher.stop(timeout_ms=3000)

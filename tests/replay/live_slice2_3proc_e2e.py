@@ -27,7 +27,6 @@ import secrets
 import socket
 import subprocess
 import sys
-import threading
 import time
 from collections.abc import Sequence
 from ctypes import wintypes
@@ -70,7 +69,7 @@ from kaya.safety.policy_shield import load_policy_rules
 from kaya.supervisor import BoundedChildSupervisor, Win32JobBackend
 from kaya.watchdog.shm import (
     ArmedState,
-    CoreLineWrite,
+    CoreHeartbeatThread,
     HaltWaitHandle,
     ShmReadStatus,
     WatchdogShm,
@@ -225,22 +224,14 @@ def run_live_3proc_guide_e2e(
             halt_fired = True
 
         with HaltWaitHandle(halt_evt, _on_halt) as halt_wait:
+            hb = CoreHeartbeatThread(
+                write_fn=shm.write_core,
+                qpc_ms_fn=_qpc_ms,
+                armed_state_fn=lambda: ArmedState.GUIDE,
+                interval_s=0.025,
+            )
+            hb_started = False
             try:
-                # Publish healthy Core Line 0 before spawning WatchdogProc
-                def _beat_core() -> None:
-                    shm.write_core(
-                        CoreLineWrite(
-                            armed_state=ArmedState.GUIDE,
-                            core_epoch=0,
-                            inject_active_until_qpc=0,
-                            expected_cursor_xy=(0, 0),
-                            esc_allow_until_qpc=0,
-                            core_heartbeat_qpc=_qpc_ms(),
-                            active_modifiers_mask=0,
-                            halt_ack_epoch=0,
-                        )
-                    )
-
                 # 1. Start consenting fixture, llama-server, and UIA warmup BEFORE arming
                 # the 300ms WatchdogProc lease (docs/03: separate startup from active loop).
                 fx_sup.start([sys.executable, "-m", "kaya", "--guide-fixture"])
@@ -278,16 +269,9 @@ def run_live_3proc_guide_e2e(
                 uia_backend = Win32ComMtaUiaBackend()
                 uia_backend.warmup()
 
-                # 2. Now publish Core Line 0 and spawn standalone -S WatchdogProc.
-                _beat_core()
-                hb_stop = threading.Event()
-
-                def _heartbeat_loop() -> None:
-                    while not hb_stop.wait(0.04):
-                        _beat_core()
-
-                hb_thread = threading.Thread(target=_heartbeat_loop, daemon=True)
-                hb_thread.start()
+                # 2. Now publish Core Line 0 via elevated-priority sole-writer thread and spawn WatchdogProc.
+                hb.start()
+                hb_started = True
                 wd_script = REPO_ROOT / "kaya" / "watchdog" / "win32_watchdog.py"
                 wd_argv = build_watchdog_popen_args(
                     wd_script,
@@ -460,6 +444,7 @@ def run_live_3proc_guide_e2e(
                         result["chat_reply_nonempty"] = bool(chat_reply.strip())
                         result["chat_reply_len"] = len(chat_reply)
                         result["traces_recorded"] = len(recorder.export_redacted())
+                        result["heartbeat_max_gap_ms"] = round(hb.max_gap_ms, 1)
                         result["written_bytes"] = operator.byte_counters.written_bytes
                     finally:
                         operator.close()
@@ -470,10 +455,8 @@ def run_live_3proc_guide_e2e(
                 result["halt_callback_fired"] = halt_fired
                 result["halt_wait_latched"] = halt_wait.is_halted
             finally:
-                if "hb_stop" in locals():
-                    hb_stop.set()
-                if "hb_thread" in locals():
-                    hb_thread.join(timeout=1.0)
+                if hb_started:
+                    hb.stop(timeout_s=1.0)
                 result["llm_stopped"] = llm_launcher.stop(timeout_ms=3000)
                 result["fixture_stopped"] = fx_sup.stop(timeout_ms=2000)
                 result["watchdog_stopped"] = wd_sup.stop(timeout_ms=2000)
