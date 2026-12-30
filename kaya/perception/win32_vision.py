@@ -751,6 +751,8 @@ class Win32WgcBackend:
             self._control = control
 
     def stop_capture(self, *, timeout_ms: int = 500) -> bool:
+        import time
+
         self._stop_requested.set()
         with self._lock:
             control = self._control
@@ -760,4 +762,14 @@ class Win32WgcBackend:
         stop_fn = getattr(control, "stop", None)
         if callable(stop_fn):
             stop_fn()
-        return self._closed_evt.wait(timeout=max(0.01, timeout_ms / 1000.0))
+        is_finished_fn = getattr(control, "is_finished", None)
+        deadline = time.monotonic() + max(0.01, timeout_ms / 1000.0)
+        while True:
+            if callable(is_finished_fn) and bool(is_finished_fn()):
+                return True
+            if self._closed_evt.is_set():
+                return True
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
+                return False
+            self._closed_evt.wait(timeout=min(0.02, remaining))
