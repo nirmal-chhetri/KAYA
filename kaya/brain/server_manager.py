@@ -285,10 +285,10 @@ class ServerManager:
 
         if self._launcher.is_running():
             stopped = self._launcher.stop()
+            self._active_profile = ModelProfileKind.UNAVAILABLE
+            self._active_spec = None
             if not stopped:
                 self._terminal_unavailable = True
-                self._active_profile = ModelProfileKind.UNAVAILABLE
-                self._active_spec = None
                 return None
 
         if desired is ModelProfileKind.UNAVAILABLE:

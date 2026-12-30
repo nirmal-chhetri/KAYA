@@ -121,6 +121,19 @@ class InferenceAdapterTests(unittest.TestCase):
             )
         with self.assertRaises(InferenceSecurityError):
             HttpxLoopbackTransport(host="0.0.0.0", port=8081, api_key="tok-123", session=session)
+        # I7: Case-insensitive Origin and Host header enforcement
+        with self.assertRaises(InferenceSecurityError):
+            transport.get_json(
+                "/props",
+                headers={"authorization": "Bearer tok-123", "origin": "https://evil.example"},
+                timeout_s=5.0,
+            )
+        with self.assertRaises(InferenceSecurityError):
+            transport.get_json(
+                "/props",
+                headers={"authorization": "Bearer tok-123", "host": "evil.example:8081"},
+                timeout_s=5.0,
+            )
 
         # Rejects 302 redirect and oversized body
         redir_t = HttpxLoopbackTransport(
@@ -217,6 +230,10 @@ class InferenceAdapterTests(unittest.TestCase):
             "https://[::1]/loopback",
             "https://user:pass@example.org/",
             "https://example.org:8443/nonstandard",
+            "https://127.1/shorthand-loopback",
+            "https://0177.0.0.1/octal-loopback",
+            "https://localhost./trailing-dot",
+            "https://example.org:99999/bad-port",
         ):
             with self.assertRaises(LookupPolicyError, msg=f"should reject {bad}"):
                 validate_public_lookup_url(bad)

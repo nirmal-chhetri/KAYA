@@ -11,10 +11,14 @@ from __future__ import annotations
 import ipaddress
 import json
 import pathlib
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 from urllib.parse import urlsplit
+
+_DNS_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$", re.ASCII)
+_ALPHA_TLD_RE = re.compile(r"^(?:[a-z]{2,63}|xn--[a-z0-9]{2,59})$", re.ASCII)
 
 from kaya.brain.client import (
     InferenceProtocolError,
@@ -132,14 +136,15 @@ class HttpxLoopbackTransport:
     def _validate_request(self, path: str, headers: Mapping[str, str]) -> str:
         if type(path) is not str or not path.startswith("/") or "://" in path or ".." in path:
             raise InferenceSecurityError(f"invalid loopback endpoint path: {path!r}")
-        if headers.get("Authorization") != self._expected_auth:
+        lowered = {k.lower(): v for k, v in headers.items()}
+        if lowered.get("authorization") != self._expected_auth:
             raise InferenceSecurityError("missing or mismatched session Bearer Authorization header")
-        req_host = headers.get("Host")
+        req_host = lowered.get("host")
         if req_host is not None and req_host != self._expected_host:
             raise InferenceSecurityError(
                 f"Host header mismatch: expected {self._expected_host!r}, got {req_host!r}"
             )
-        if "Origin" in headers:
+        if "origin" in lowered:
             raise InferenceSecurityError("browser Origin header is forbidden on local inference")
         return f"{self._base_url}{path}"
 
@@ -264,26 +269,35 @@ def validate_public_lookup_url(url: str) -> str:
         raise LookupPolicyError(f"only https:// is permitted for lookup (got {parsed.scheme!r})")
     if parsed.username is not None or parsed.password is not None:
         raise LookupPolicyError("credentials in lookup URL are forbidden")
-    host = (parsed.hostname or "").strip().lower()
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
     if not host:
         raise LookupPolicyError("lookup URL missing hostname")
-    if parsed.port is not None and parsed.port != 443:
-        raise LookupPolicyError(f"non-standard port {parsed.port} is forbidden for lookup")
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise LookupPolicyError(f"malformed port in lookup URL: {exc}") from exc
+    if port is not None and port != 443:
+        raise LookupPolicyError(f"non-standard port {port} is forbidden for lookup")
     if host in ("localhost", "localhost.localdomain") or host.endswith((".local", ".internal")):
         raise LookupPolicyError(f"local hostname forbidden for lookup: {host!r}")
     try:
         ip = ipaddress.ip_address(host)
     except ValueError:
         ip = None
-    if ip is not None and (
-        ip.is_loopback
-        or ip.is_private
-        or ip.is_link_local
-        or ip.is_multicast
-        or ip.is_reserved
-        or ip.is_unspecified
-    ):
-        raise LookupPolicyError(f"non-public IP address forbidden for lookup: {host!r}")
-    if "." not in host:
-        raise LookupPolicyError(f"unqualified hostname forbidden for lookup: {host!r}")
+    if ip is not None:
+        if (
+            ip.is_loopback
+            or ip.is_private
+            or ip.is_link_local
+            or ip.is_multicast
+            or ip.is_reserved
+            or ip.is_unspecified
+        ):
+            raise LookupPolicyError(f"non-public IP address forbidden for lookup: {host!r}")
+        return url
+    labels = host.split(".")
+    if len(labels) < 2 or not all(_DNS_LABEL_RE.fullmatch(lbl) for lbl in labels):
+        raise LookupPolicyError(f"invalid hostname for lookup: {host!r}")
+    if _ALPHA_TLD_RE.fullmatch(labels[-1]) is None:
+        raise LookupPolicyError(f"non-public or shorthand numeric host forbidden: {host!r}")
     return url

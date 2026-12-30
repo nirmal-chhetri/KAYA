@@ -151,6 +151,8 @@ class RawUiaSnapshot:
 
     elements: tuple[RawUiaElement, ...]
     focused_element_key: str | None = None
+    focused_is_password: bool | None = None
+    focus_observed: bool = True
     popup_detected: bool = False
     provider_timed_out: bool = False
 
@@ -197,7 +199,7 @@ def _estimate_snapshot_bytes(snapshot: RawUiaSnapshot) -> int:
 def _has_auth_text(text: str) -> bool:
     if not text:
         return False
-    comp = sanitize_untrusted_text(text).comparison
+    comp = sanitize_untrusted_text(text).comparison.replace("_", " ").replace("-", " ")
     return _AUTH_UI_RE.search(comp) is not None
 
 
@@ -360,9 +362,8 @@ class UiaWorker:
                 err_holder.append(exc)
             finally:
                 with self._lock:
-                    self._slot_busy = False
-                    if self._state is UiaWorkerState.BUSY:
-                        self._state = UiaWorkerState.READY
+                    if self._state is UiaWorkerState.QUARANTINED:
+                        self._slot_busy = False
                 done.set()
 
         thread = threading.Thread(target=_run, name=f"kaya-uia-{call_gen}", daemon=True)
@@ -382,157 +383,177 @@ class UiaWorker:
                 elapsed_ms=elapsed_ms,
             )
 
-        if err_holder:
-            with self._lock:
-                self._invalidate_unlocked()
-            return self._fail_result(
-                reason_code="uia_provider_error",
-                protection="UNKNOWN",
-                uia_timed_out=True,
-                elapsed_ms=elapsed_ms,
-            )
-
-        snapshot = holder[0]
-        acquired = _estimate_snapshot_bytes(snapshot)
-        if snapshot.provider_timed_out:
-            with self._lock:
-                self._invalidate_unlocked()
-            return self._fail_result(
-                reason_code="uia_provider_timeout",
-                protection="UNKNOWN",
-                uia_timed_out=True,
-                acquired_bytes=acquired,
-                elapsed_ms=elapsed_ms,
-            )
-
-        # 3. Protection-before-pruning across ALL raw elements (AC-12).
-        focused_is_password: bool | None = False
-        has_auth_screen: bool = _has_auth_text(target.title)
-        popup_detected: bool = snapshot.popup_detected
-        raw_address: str | None = None
-
-        for el in snapshot.elements:
-            if el.is_popup:
-                popup_detected = True
-            if el.is_password is True:
-                has_auth_screen = True
-                if el.has_keyboard_focus or el.element_key == snapshot.focused_element_key:
-                    focused_is_password = True
-            elif el.is_password is None and (
-                el.has_keyboard_focus or el.element_key == snapshot.focused_element_key
-            ):
-                focused_is_password = None
-
-            if _has_auth_text(el.name) or _has_auth_text(el.help_text):
-                has_auth_screen = True
-
-            # Browser address bar ONLY outside Document (50030) to prevent webpage spoofing.
-            if (
-                target.is_browser
-                and raw_address is None
-                and el.is_address_bar
-                and not el.in_document
-                and el.control_type_id != UIA_CONTROL_TYPE_DOCUMENT
-                and el.address_value is not None
-                and el.address_value.strip()
-            ):
-                raw_address = el.address_value.strip()
-
-        fg_verified_origin: str | None = None
-        fg_display_address: str | None = None
-        if raw_address is not None:
-            classified = classify_browser_address(raw_address)
-            fg_verified_origin = classified.verified_origin
-            fg_display_address = classified.display_address
-            if classified.has_auth_hint or classified.is_internal_or_restricted:
-                has_auth_screen = True
-
-        if focused_is_password is True or has_auth_screen:
-            with self._lock:
-                self._invalidate_unlocked()
-            return self._fail_result(
-                reason_code="auth_or_password_screen",
-                protection="RESTRICTED",
-                fg_verified_origin=fg_verified_origin,
-                fg_display_address=fg_display_address,
-                focused_is_password=focused_is_password,
-                has_auth_or_password_screen=True,
-                popup_detected=popup_detected,
-                acquired_bytes=acquired,
-                elapsed_ms=elapsed_ms,
-            )
-
-        if focused_is_password is None:
-            with self._lock:
-                self._invalidate_unlocked()
-            return self._fail_result(
-                reason_code="unknown_password_state",
-                protection="UNKNOWN",
-                fg_verified_origin=fg_verified_origin,
-                fg_display_address=fg_display_address,
-                focused_is_password=None,
-                has_auth_or_password_screen=None,
-                popup_detected=popup_detected,
-                acquired_bytes=acquired,
-                elapsed_ms=elapsed_ms,
-            )
-
-        # 4. Filter, rank, sanitize, and cap at MAX_UIA_NODES (80).
-        indexed_candidates = [
-            (idx, el)
-            for idx, el in enumerate(snapshot.elements)
-            if _is_interactive_candidate(el)
-        ]
-        indexed_candidates.sort(key=lambda pair: _rank_key(pair[1], pair[0]))
-        selected = indexed_candidates[:MAX_UIA_NODES]
-
-        nodes: list[AffordanceNode] = []
-        ref_map: dict[str, str] = {}
-        for pos, (_orig_idx, el) in enumerate(selected, start=1):
-            ref = f"#{pos}"
-            sanitized_name = sanitize_untrusted_text(el.name).display
-            sanitized_help = sanitize_untrusted_text(el.help_text).display
-            sanitized_auto = sanitize_untrusted_text(el.automation_id).display
-            nodes.append(
-                AffordanceNode(
-                    ref=ref,
-                    source="uia",
-                    role=sanitize_untrusted_text(el.role).display or "Control",
-                    name=sanitized_name,
-                    automation_id=sanitized_auto,
-                    help_text=sanitized_help,
-                    rect_phys=el.rect_phys,
-                    is_enabled=el.is_enabled,
-                    is_password=el.is_password,
-                    is_scrollable=el.is_scrollable,
-                    supports_invoke=el.supports_invoke,
-                    supports_set_value=el.supports_set_value,
+        try:
+            if err_holder:
+                with self._lock:
+                    self._invalidate_unlocked()
+                return self._fail_result(
+                    reason_code="uia_provider_error",
+                    protection="UNKNOWN",
+                    uia_timed_out=True,
+                    elapsed_ms=elapsed_ms,
                 )
+
+            snapshot = holder[0]
+            acquired = _estimate_snapshot_bytes(snapshot)
+            if snapshot.provider_timed_out:
+                with self._lock:
+                    self._invalidate_unlocked()
+                return self._fail_result(
+                    reason_code="uia_provider_timeout",
+                    protection="UNKNOWN",
+                    uia_timed_out=True,
+                    acquired_bytes=acquired,
+                    elapsed_ms=elapsed_ms,
+                )
+
+            # 3. Protection-before-pruning across ALL raw elements (AC-12, C6).
+            focused_is_password: bool | None = (
+                snapshot.focused_is_password
+                if snapshot.focused_is_password is not None
+                else (False if snapshot.focus_observed else None)
             )
-            ref_map[ref] = el.element_key
+            has_auth_screen: bool = _has_auth_text(target.title)
+            popup_detected: bool = snapshot.popup_detected
+            raw_address: str | None = None
 
-        with self._lock:
-            self._cached_obs_id = obs_id
-            self._cached_source_id = target.source_id
-            self._cached_refs = ref_map
+            for el in snapshot.elements:
+                if el.is_popup:
+                    popup_detected = True
+                if el.is_password is True:
+                    has_auth_screen = True
+                    if el.has_keyboard_focus or el.element_key == snapshot.focused_element_key:
+                        focused_is_password = True
+                elif el.is_password is False and (
+                    el.has_keyboard_focus or el.element_key == snapshot.focused_element_key
+                ):
+                    if focused_is_password is None:
+                        focused_is_password = False
+                elif el.is_password is None and (
+                    el.has_keyboard_focus or el.element_key == snapshot.focused_element_key
+                ):
+                    focused_is_password = None
 
-        return UiaCollectionResult(
-            ok=True,
-            uia_timed_out=False,
-            protection="PERMITTED",
-            fg_verified_origin=fg_verified_origin,
-            fg_display_address=fg_display_address,
-            focused_is_password=False,
-            has_auth_or_password_screen=False,
-            popup_detected=popup_detected,
-            nodes=tuple(nodes),
-            reason_code="ok",
-            acquired_bytes=acquired,
-            elapsed_ms=elapsed_ms,
-        )
+                if (
+                    _has_auth_text(el.name)
+                    or _has_auth_text(el.help_text)
+                    or _has_auth_text(el.automation_id)
+                ):
+                    has_auth_screen = True
+
+                # Browser address bar ONLY outside Document (50030) to prevent webpage spoofing.
+                if (
+                    target.is_browser
+                    and raw_address is None
+                    and el.is_address_bar
+                    and not el.in_document
+                    and el.control_type_id != UIA_CONTROL_TYPE_DOCUMENT
+                    and el.address_value is not None
+                    and el.address_value.strip()
+                ):
+                    raw_address = el.address_value.strip()
+
+            fg_verified_origin: str | None = None
+            fg_display_address: str | None = None
+            if raw_address is not None:
+                classified = classify_browser_address(raw_address)
+                fg_verified_origin = classified.verified_origin
+                fg_display_address = classified.display_address
+                if classified.has_auth_hint or classified.is_internal_or_restricted:
+                    has_auth_screen = True
+
+            if focused_is_password is True or has_auth_screen:
+                with self._lock:
+                    self._invalidate_unlocked()
+                return self._fail_result(
+                    reason_code="auth_or_password_screen",
+                    protection="RESTRICTED",
+                    fg_verified_origin=fg_verified_origin,
+                    fg_display_address=fg_display_address,
+                    focused_is_password=focused_is_password,
+                    has_auth_or_password_screen=True,
+                    popup_detected=popup_detected,
+                    acquired_bytes=acquired,
+                    elapsed_ms=elapsed_ms,
+                )
+
+            if focused_is_password is None:
+                with self._lock:
+                    self._invalidate_unlocked()
+                return self._fail_result(
+                    reason_code="unknown_password_state",
+                    protection="UNKNOWN",
+                    fg_verified_origin=fg_verified_origin,
+                    fg_display_address=fg_display_address,
+                    focused_is_password=None,
+                    has_auth_or_password_screen=None,
+                    popup_detected=popup_detected,
+                    acquired_bytes=acquired,
+                    elapsed_ms=elapsed_ms,
+                )
+
+            # 4. Filter, rank, sanitize, and cap at MAX_UIA_NODES (80).
+            indexed_candidates = [
+                (idx, el)
+                for idx, el in enumerate(snapshot.elements)
+                if _is_interactive_candidate(el)
+            ]
+            indexed_candidates.sort(key=lambda pair: _rank_key(pair[1], pair[0]))
+            selected = indexed_candidates[:MAX_UIA_NODES]
+
+            nodes: list[AffordanceNode] = []
+            ref_map: dict[str, str] = {}
+            for pos, (_orig_idx, el) in enumerate(selected, start=1):
+                ref = f"#{pos}"
+                sanitized_name = sanitize_untrusted_text(el.name).display
+                sanitized_help = sanitize_untrusted_text(el.help_text).display
+                sanitized_auto = sanitize_untrusted_text(el.automation_id).display
+                nodes.append(
+                    AffordanceNode(
+                        ref=ref,
+                        source="uia",
+                        role=sanitize_untrusted_text(el.role).display or "Control",
+                        name=sanitized_name,
+                        automation_id=sanitized_auto,
+                        help_text=sanitized_help,
+                        rect_phys=el.rect_phys,
+                        is_enabled=el.is_enabled,
+                        is_password=el.is_password,
+                        is_scrollable=el.is_scrollable,
+                        supports_invoke=el.supports_invoke,
+                        supports_set_value=el.supports_set_value,
+                    )
+                )
+                ref_map[ref] = el.element_key
+
+            with self._lock:
+                if call_gen == self._generation:
+                    self._cached_obs_id = obs_id
+                    self._cached_source_id = target.source_id
+                    self._cached_refs = ref_map
+
+            return UiaCollectionResult(
+                ok=True,
+                uia_timed_out=False,
+                protection="PERMITTED",
+                fg_verified_origin=fg_verified_origin,
+                fg_display_address=fg_display_address,
+                focused_is_password=False,
+                has_auth_or_password_screen=False,
+                popup_detected=popup_detected,
+                nodes=tuple(nodes),
+                reason_code="ok",
+                acquired_bytes=acquired,
+                elapsed_ms=elapsed_ms,
+            )
+        finally:
+            with self._lock:
+                self._slot_busy = False
+                if self._state is UiaWorkerState.BUSY:
+                    self._state = UiaWorkerState.READY
 
     def verify_cached_target(self, *, obs_id: str, ref: str, source_id: str) -> bool:
-        """Verify that (obs_id, ref) is still cached for the active source_id."""
+        """Verify that (obs_id, ref) is still cached locally AND valid on the UIA backend."""
         with self._lock:
             if (
                 self._state in (UiaWorkerState.QUARANTINED, UiaWorkerState.STOPPED)
@@ -541,7 +562,7 @@ class UiaWorker:
                 or ref not in self._cached_refs
             ):
                 return False
-        return True
+        return bool(self._backend.verify_element(obs_id, ref, source_id))
 
     def close(self) -> None:
         with self._lock:
@@ -607,62 +628,93 @@ class Win32ComMtaUiaBackend:
 
             root = uia.ElementFromHandleBuildCache(target.hwnd, cache_req)
             if root is None:
-                return RawUiaSnapshot(elements=())
+                return RawUiaSnapshot(elements=(), focus_observed=False)
 
-            true_cond = uia.CreateTrueCondition()
-            found = root.FindAllBuildCache(4, true_cond, cache_req)
+            focused_pw: bool | None = None
+            focus_observed = False
+            try:
+                focused_el = uia.GetFocusedElementBuildCache(cache_req)
+                if focused_el is not None:
+                    focused_pw = bool(focused_el.CachedIsPassword)
+                    focus_observed = True
+            except Exception:  # noqa: BLE001
+                focused_pw = None
+                focus_observed = False
+
+            walker = uia.ControlViewWalker
             elements: list[RawUiaElement] = []
-            length = int(found.Length) if found is not None else 0
-            for idx in range(length):
-                el = found.GetElement(idx)
-                rect = el.CachedBoundingRectangle
-                left, top, right, bottom = (
-                    int(rect.left),
-                    int(rect.top),
-                    int(rect.right),
-                    int(rect.bottom),
-                )
-                ctrl_type = int(el.CachedControlType)
-                name = str(el.CachedName or "")
-                auto_id = str(el.CachedAutomationId or "")
-                help_text = str(el.CachedHelpText or "")
-                is_addr = (
-                    target.is_browser
-                    and ctrl_type == 50004  # Edit
-                    and ("address" in name.lower() or "url" in auto_id.lower())
-                )
-                addr_val: str | None = None
-                if is_addr:
-                    try:
-                        pat = el.GetCurrentPattern(UIA_VALUE_PATTERN_ID)
-                        val_pat = pat.QueryInterface(uia_mod.IUIAutomationValuePattern)
-                        addr_val = str(val_pat.CurrentValue or "")
-                    except Exception:  # noqa: BLE001
-                        addr_val = None
-                elements.append(
-                    RawUiaElement(
-                        element_key=f"hwnd-{target.hwnd}-idx-{idx}",
-                        role=str(ctrl_type),
-                        control_type_id=ctrl_type,
-                        name=name,
-                        automation_id=auto_id,
-                        help_text=help_text,
-                        rect_phys=RectPhys(left, top, right, bottom),
-                        process_id=int(el.CachedProcessId),
-                        has_keyboard_focus=bool(el.CachedHasKeyboardFocus),
-                        is_enabled=bool(el.CachedIsEnabled),
-                        is_offscreen=bool(el.CachedIsOffscreen),
-                        is_password=bool(el.CachedIsPassword),
-                        supports_invoke=bool(el.GetCachedPropertyValue(30031)),
-                        supports_set_value=bool(el.GetCachedPropertyValue(30043)),
-                        is_scrollable=bool(el.GetCachedPropertyValue(30034)),
-                        is_address_bar=is_addr,
-                        address_value=addr_val,
+            stack: list[tuple[object, bool]] = [(root, False)]
+            idx = 0
+            skipped_stale = 0
+            while stack and idx < 2048:
+                el, inside_doc = stack.pop()
+                try:
+                    ctrl_type = int(el.CachedControlType)  # type: ignore[attr-defined]
+                    next_in_doc = inside_doc or (ctrl_type == UIA_CONTROL_TYPE_DOCUMENT)
+                    rect = el.CachedBoundingRectangle  # type: ignore[attr-defined]
+                    left, top, right, bottom = (
+                        int(rect.left),
+                        int(rect.top),
+                        int(rect.right),
+                        int(rect.bottom),
                     )
-                )
+                    name = str(el.CachedName or "")  # type: ignore[attr-defined]
+                    auto_id = str(el.CachedAutomationId or "")  # type: ignore[attr-defined]
+                    help_text = str(el.CachedHelpText or "")  # type: ignore[attr-defined]
+                    is_addr = (
+                        target.is_browser
+                        and not next_in_doc
+                        and ctrl_type == 50004  # Edit outside Document(50030)
+                        and ("address" in name.lower() or "url" in auto_id.lower())
+                    )
+                    addr_val: str | None = None
+                    if is_addr:
+                        try:
+                            pat = el.GetCurrentPattern(UIA_VALUE_PATTERN_ID)  # type: ignore[attr-defined]
+                            val_pat = pat.QueryInterface(uia_mod.IUIAutomationValuePattern)
+                            addr_val = str(val_pat.CurrentValue or "")
+                        except Exception:  # noqa: BLE001
+                            addr_val = None
+                    elements.append(
+                        RawUiaElement(
+                            element_key=f"hwnd-{target.hwnd}-idx-{idx}",
+                            role=str(ctrl_type),
+                            control_type_id=ctrl_type,
+                            name=name,
+                            automation_id=auto_id,
+                            help_text=help_text,
+                            rect_phys=RectPhys(left, top, right, bottom),
+                            process_id=int(el.CachedProcessId),  # type: ignore[attr-defined]
+                            has_keyboard_focus=bool(el.CachedHasKeyboardFocus),  # type: ignore[attr-defined]
+                            is_enabled=bool(el.CachedIsEnabled),  # type: ignore[attr-defined]
+                            is_offscreen=bool(el.CachedIsOffscreen),  # type: ignore[attr-defined]
+                            is_password=bool(el.CachedIsPassword),  # type: ignore[attr-defined]
+                            supports_invoke=bool(el.GetCachedPropertyValue(30031)),  # type: ignore[attr-defined]
+                            supports_set_value=bool(el.GetCachedPropertyValue(30043)),  # type: ignore[attr-defined]
+                            is_scrollable=bool(el.GetCachedPropertyValue(30034)),  # type: ignore[attr-defined]
+                            in_document=next_in_doc,
+                            is_address_bar=is_addr,
+                            address_value=addr_val,
+                        )
+                    )
+                    idx += 1
+                    child = walker.GetFirstChildElementBuildCache(el, cache_req)
+                    children: list[object] = []
+                    while child is not None:
+                        children.append(child)
+                        child = walker.GetNextSiblingElementBuildCache(child, cache_req)
+                    for c in reversed(children):
+                        stack.append((c, next_in_doc))
+                except (OSError, AttributeError, ValueError, RuntimeError):
+                    skipped_stale += 1
+            _ = skipped_stale
             with self._lock:
                 self._cached_source = target.source_id
-            return RawUiaSnapshot(elements=tuple(elements))
+            return RawUiaSnapshot(
+                elements=tuple(elements),
+                focused_is_password=focused_pw,
+                focus_observed=focus_observed,
+            )
         finally:
             ole32.CoUninitialize()
 

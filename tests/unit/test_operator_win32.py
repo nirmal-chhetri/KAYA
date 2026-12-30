@@ -394,3 +394,27 @@ class Win32GuideOperatorTests(unittest.TestCase):
         ledger.revoke_grant("grant-guide-1")
         with self.assertRaises(PermissionError):
             asyncio.run(op.capture_deictic_anchor(grant_id="grant-guide-1"))
+
+    def test_deictic_anchor_blocks_elevated_game_and_auth_content(self) -> None:
+        # C1: Elevated or fullscreen-game foreground must fail closed without leaking fg_title/selection
+        ledger = _make_ledger()
+        op_elev = Win32GuideOperator(
+            session_id="sess-s2",
+            task_id="task-guide",
+            ledger=ledger,
+            window_info=_FakeWindowInfo(_fg(is_elevated=True, selected_text="SECRET-ADMIN")),
+            uia_worker=UiaWorker(_FakeUiaBackend(RawUiaSnapshot(elements=(_sample_elem(),)))),
+        )
+        with self.assertRaises(PermissionError):
+            asyncio.run(op_elev.capture_deictic_anchor(grant_id="grant-guide-1"))
+
+        # Auth/OTP text in selection is stripped even on permitted window
+        op_otp = Win32GuideOperator(
+            session_id="sess-s2",
+            task_id="task-guide",
+            ledger=ledger,
+            window_info=_FakeWindowInfo(_fg(selected_text="Your One-Time Password is 991204")),
+            uia_worker=UiaWorker(_FakeUiaBackend(RawUiaSnapshot(elements=(_sample_elem(),)))),
+        )
+        anchor = asyncio.run(op_otp.capture_deictic_anchor(grant_id="grant-guide-1"))
+        self.assertIsNone(anchor.selected_text)

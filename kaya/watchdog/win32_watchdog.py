@@ -694,6 +694,11 @@ class WatchdogController:
                 self._hw_approve_seq += 1
                 self._publish_or_fail_closed()
 
+    def on_halt_hotkey(self) -> None:
+        """Latch HaltReason.HOTKEY on WM_HOTKEY without sticking fake pressed keys."""
+        self._last_esc_down_qpc = None
+        self._trigger_halt(HaltReason.HOTKEY)
+
     def on_focus_or_device_lost(self) -> None:
         """Clear transient physical key/PTT state on focus or device loss."""
         self._pressed_vks.clear()
@@ -1169,11 +1174,14 @@ def run_watchdog_main(argv: Sequence[str]) -> int:
     from kaya.watchdog.shm import WatchdogShm
 
     _hwnd_message = ctypes.c_void_p(-3)
+    _dpi_pmv2 = ctypes.c_void_p(-4)
     _id_halt_hotkey = 1
     _id_ptt_hotkey = 2
     _pm_remove = 0x0001
     _wm_quit = 0x0012
+    _wm_input = 0x00FF
     _wm_hotkey = 0x0312
+    _qs_allinput = 0x04FF
     _synchronize = 0x00100000
     _wait_object_0 = 0x00000000
 
@@ -1186,6 +1194,10 @@ def run_watchdog_main(argv: Sequence[str]) -> int:
             ("time", wintypes.DWORD),
             ("pt", wintypes.POINT),
         ]
+
+    _user32.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+    _user32.SetProcessDpiAwarenessContext.restype = wintypes.BOOL
+    _user32.SetProcessDpiAwarenessContext(_dpi_pmv2)
 
     _user32.CreateWindowExW.argtypes = [
         wintypes.DWORD,
@@ -1212,6 +1224,14 @@ def run_watchdog_main(argv: Sequence[str]) -> int:
         wintypes.UINT,
     ]
     _user32.PeekMessageW.restype = wintypes.BOOL
+    _user32.MsgWaitForMultipleObjects.argtypes = [
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.HANDLE),
+        wintypes.BOOL,
+        wintypes.DWORD,
+        wintypes.DWORD,
+    ]
+    _user32.MsgWaitForMultipleObjects.restype = wintypes.DWORD
 
     parent_handle = _kernel32.OpenProcess(_synchronize, False, launch.parent_pid)
     if not parent_handle:
@@ -1220,6 +1240,7 @@ def run_watchdog_main(argv: Sequence[str]) -> int:
     hwnd: int | None = None
     halt_registered = False
     ptt_registered = False
+    mouse_registered = False
     try:
         with (
             WatchdogShm.open(
@@ -1275,36 +1296,103 @@ def run_watchdog_main(argv: Sequence[str]) -> int:
                 _kernel32.QueryPerformanceCounter(ctypes.byref(qpc))
                 return (int(qpc.value) * 1000) // freq
 
+            def _handle_wm_input(lparam: int) -> None:
+                size = wintypes.UINT(0)
+                hdr_sz = ctypes.sizeof(RAWINPUTHEADER)
+                _user32.GetRawInputData(
+                    ctypes.c_void_p(lparam), RID_INPUT, None, ctypes.byref(size), hdr_sz
+                )
+                if size.value < hdr_sz or size.value > 256:
+                    return
+                buf = (ctypes.c_ubyte * size.value)()
+                got = _user32.GetRawInputData(
+                    ctypes.c_void_p(lparam),
+                    RID_INPUT,
+                    ctypes.byref(buf),
+                    ctypes.byref(size),
+                    hdr_sz,
+                )
+                if got == 0xFFFFFFFF or got < hdr_sz:
+                    return
+                raw_pkt = RAWINPUT.from_buffer(buf)
+                now = _now_ms()
+                h_dev = int(raw_pkt.header.hDevice or 0)
+                if raw_pkt.header.dwType == RIM_TYPEKEYBOARD:
+                    kb = raw_pkt.data.keyboard
+                    is_down = (int(kb.Flags) & RI_KEY_BREAK) == 0
+                    ctrl.on_keyboard(
+                        RawKeyboardEvent(
+                            vk_code=int(kb.VKey),
+                            is_down=is_down,
+                            qpc_ms=now,
+                            h_device=h_dev,
+                        )
+                    )
+                elif raw_pkt.header.dwType == RIM_TYPEMOUSE:
+                    ms = raw_pkt.data.mouse
+                    pt = wintypes.POINT()
+                    _user32.GetCursorPos(ctypes.byref(pt))
+                    btn_flags = int(ms.uButtons.sButtons.usButtonFlags)
+                    ctrl.on_mouse(
+                        RawMouseEvent(
+                            x=int(pt.x),
+                            y=int(pt.y),
+                            qpc_ms=now,
+                            h_device=h_dev,
+                            left_down=bool(btn_flags & RI_MOUSE_LEFT_BUTTON_DOWN),
+                        )
+                    )
+
+            handles = (wintypes.HANDLE * 1)(parent_handle)
             msg = _MSG()
             while True:
-                if _kernel32.WaitForSingleObject(parent_handle, 10) == _wait_object_0:
+                wait_rc = _user32.MsgWaitForMultipleObjects(1, handles, False, 10, _qs_allinput)
+                if wait_rc == _wait_object_0:
                     ctrl.on_tick(_now_ms(), core_alive=False)
                     break
-                while _user32.PeekMessageW(ctypes.byref(msg), hwnd, 0, 0, _pm_remove):
+                while _user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, _pm_remove):
                     if msg.message == _wm_quit:
                         return 0
-                    if msg.message == _wm_hotkey:
-                        now = _now_ms()
-                        if int(msg.wParam) == _id_halt_hotkey:
-                            for vk in (VK_LCONTROL, VK_LMENU, VK_BACK):
-                                ctrl.on_keyboard(
-                                    RawKeyboardEvent(
-                                        vk_code=vk,
-                                        is_down=True,
-                                        qpc_ms=now,
-                                        h_device=1,
-                                    )
-                                )
-                        elif int(msg.wParam) == _id_ptt_hotkey:
-                            for vk in (VK_LCONTROL, VK_LSHIFT, VK_SPACE):
-                                ctrl.on_keyboard(
-                                    RawKeyboardEvent(
-                                        vk_code=vk,
-                                        is_down=True,
-                                        qpc_ms=now,
-                                        h_device=1,
-                                    )
-                                )
+                    if msg.message == _wm_input:
+                        _handle_wm_input(int(msg.lParam))
+                    elif msg.message == _wm_hotkey and int(msg.wParam) == _id_halt_hotkey:
+                        ctrl.on_halt_hotkey()
+                core_res = shm.read_core()
+                want_mouse = (
+                    core_res.status is ShmReadStatus.OK
+                    and core_res.snapshot is not None
+                    and core_res.snapshot.armed_state
+                    in (ArmedState.EXECUTING, ArmedState.AWAIT_HUMAN, ArmedState.GUIDE)
+                )
+                if want_mouse and not mouse_registered:
+                    m_dev = build_mouse_device(hwnd)
+                    mouse_registered = bool(
+                        _user32.RegisterRawInputDevices(
+                            ctypes.byref(m_dev), 1, ctypes.sizeof(RAWINPUTDEVICE)
+                        )
+                    )
+                elif not want_mouse and mouse_registered:
+                    rem = build_remove_mouse_device()
+                    _user32.RegisterRawInputDevices(
+                        ctypes.byref(rem), 1, ctypes.sizeof(RAWINPUTDEVICE)
+                    )
+                    mouse_registered = False
+                if (
+                    core_res.status is ShmReadStatus.OK
+                    and core_res.snapshot is not None
+                    and core_res.snapshot.armed_state is ArmedState.EXECUTING
+                ):
+                    pt = wintypes.POINT()
+                    if _user32.GetCursorPos(ctypes.byref(pt)):
+                        ctrl.on_mouse(
+                            RawMouseEvent(
+                                x=int(pt.x),
+                                y=int(pt.y),
+                                qpc_ms=_now_ms(),
+                                h_device=0,
+                                left_down=False,
+                            )
+                        )
                 ctrl.on_tick(_now_ms(), core_alive=True)
         return 0
     finally:

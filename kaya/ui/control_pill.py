@@ -105,6 +105,7 @@ class ControlPillController:
         self._press_target: str | None = None  # "approve" | "deny"
         self._press_request_id: str | None = None
         self._mouse_seq: int = 0
+        self._last_keyboard_seq: int = 0
         self._consumed_requests: set[str] = set()
         self._unread_tray: deque[str] = deque(maxlen=MAX_UNREAD_TRAY_ITEMS)
         self._affinity_verified: bool = False
@@ -302,7 +303,7 @@ class ControlPillController:
         if approved is None:
             return None
 
-        self._mouse_seq += 1
+        self._mouse_seq = max(self._mouse_seq + 1, card.min_evidence_seq + 1)
         self._consumed_requests.add(card.request_id)
         self._collapse_card()
         return ApprovalDecisionEvent(
@@ -329,8 +330,10 @@ class ControlPillController:
         if now_ms < card.displayed_at_ms or now_ms >= card.expires_at_ms:
             self._collapse_card()
             return None
-        if type(chord_seq) is not int or chord_seq <= card.min_evidence_seq:
+        min_required = max(card.min_evidence_seq, self._last_keyboard_seq)
+        if type(chord_seq) is not int or chord_seq <= min_required:
             return None
+        self._last_keyboard_seq = chord_seq
         self._consumed_requests.add(card.request_id)
         self._collapse_card()
         return ApprovalDecisionEvent(
@@ -344,8 +347,8 @@ class ControlPillController:
         )
 
     def on_focus_lost(self) -> None:
-        """Cancel any in-progress mouse press on focus change."""
-        self._clear_press()
+        """Invalidate and collapse any active approval card on focus change (AC-05, T5)."""
+        self._collapse_card()
 
     def on_stop_clicked(self) -> None:
         """Record STOP activation and immediately collapse any approval card or micro-sliver."""
@@ -363,7 +366,7 @@ class ControlPillController:
 def create_control_pill_window(controller: ControlPillController) -> object:
     """Instantiate a non-activating bottom-right PySide6 ControlPillWindow (lazy PySide6)."""
     from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
+    from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
     class _ControlPillWindow(QWidget):
         def __init__(self) -> None:
@@ -377,19 +380,24 @@ def create_control_pill_window(controller: ControlPillController) -> object:
             self._controller = controller
             self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
             self.setAccessibleName("KAYA Control Pill")
-            layout = QHBoxLayout(self)
+            root = QVBoxLayout(self)
+            top = QHBoxLayout()
             self._label = QLabel("", self)
             self._stop_btn = QPushButton("STOP", self)
             self._stop_btn.setAccessibleName("Emergency Stop KAYA")
             self._stop_btn.clicked.connect(self._controller.on_stop_clicked)
-            layout.addWidget(self._label)
-            layout.addWidget(self._stop_btn)
+            top.addWidget(self._label)
+            top.addWidget(self._stop_btn)
+            root.addLayout(top)
+            self._detail = QLabel("", self)
+            self._detail.setVisible(False)
+            root.addWidget(self._detail)
             self.resize(int(MICRO_SLIVER_WIDTH_QT), int(MICRO_SLIVER_HEIGHT_QT))
             self._apply_win32_flags()
 
-        def _apply_win32_flags(self) -> None:
+        def _apply_win32_flags(self) -> bool:
             if sys.platform != "win32":
-                return
+                return True
             import ctypes
             from ctypes import wintypes
 
@@ -406,15 +414,26 @@ def create_control_pill_window(controller: ControlPillController) -> object:
             gwl_exstyle = -20
             cur = int(user32.GetWindowLongPtrW(hwnd, gwl_exstyle))
             user32.SetWindowLongPtrW(hwnd, gwl_exstyle, cur | 0x08000000 | 0x00000080)
-            self._controller.verify_capture_exclusion(hwnd)
+            return self._controller.verify_capture_exclusion(hwnd)
 
         def sync_render(self) -> None:
             vis = self._controller.visibility
             if vis is PillVisibility.HIDDEN_TRAY:
                 self.hide()
                 return
-            self._label.setText(self._controller.caption)
+            card = self._controller.active_card
+            if vis is PillVisibility.APPROVAL_CARD and card is not None:
+                ax, ay, aw, ah = card.anchor_rect_qt
+                self._label.setText(f"{card.effect_summary} -> {card.recipient}")
+                self._detail.setText(f"{card.source} | {card.payload_preview} | {card.scope_summary}")
+                self._detail.setVisible(True)
+                self.setGeometry(round(ax), round(ay), round(aw), round(ah))
+            else:
+                self._label.setText(self._controller.caption)
+                self._detail.setVisible(False)
+                self.resize(int(MICRO_SLIVER_WIDTH_QT), int(MICRO_SLIVER_HEIGHT_QT))
             self.show()
-            self._apply_win32_flags()
+            if not self._apply_win32_flags():
+                self.hide()
 
     return _ControlPillWindow()

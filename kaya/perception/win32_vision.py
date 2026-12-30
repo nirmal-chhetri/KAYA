@@ -309,8 +309,9 @@ class OwnedFramePool:
         *,
         dwm_bounds_phys: RectPhys,
         max_edge_delta_px: int = 0,
+        pin: bool = True,
     ) -> FrameLease | None:
-        """Validate frame, copy into a free owned slot, and return a pinned FrameLease."""
+        """Validate frame and copy into an unpinned slot; pin immediately only when pin=True."""
         content_rect = self._validate_frame(
             frame,
             dwm_bounds_phys=dwm_bounds_phys,
@@ -326,11 +327,18 @@ class OwnedFramePool:
         thumb_hash = _compute_thumb_hash(bytes(tight), frame.content_width, frame.content_height)
 
         with self._lock:
+            # Prefer an empty unpinned slot; otherwise recycle the oldest unpinned slot.
             free_index: int | None = None
+            oldest_seq: int | None = None
             for idx, slot in enumerate(self._slots):
-                if slot.refcount == 0:
+                if slot.refcount != 0:
+                    continue
+                if slot.lease is None:
                     free_index = idx
                     break
+                if oldest_seq is None or slot.lease.sequence < oldest_seq:
+                    oldest_seq = slot.lease.sequence
+                    free_index = idx
             if free_index is None:
                 self._dropped_while_borrowed += 1
                 return None
@@ -358,9 +366,10 @@ class OwnedFramePool:
                 slot.buffer[:] = b"\x00" * len(slot.buffer)
             slot.buffer = tight
             slot.lease = lease
-            slot.refcount = 1
+            slot.refcount = 1 if pin else 0
             slot.revoked = False
-            self._leases[lease_id] = free_index
+            if pin:
+                self._leases[lease_id] = free_index
             self._published += 1
             return lease
 
@@ -370,21 +379,44 @@ class OwnedFramePool:
         expected_source_id: str,
         expected_generation: int,
     ) -> FrameLease | None:
-        """Return the newest non-revoked lease matching source and generation."""
+        """Pin the newest unrevoked slot with a unique consumer lease_id and refcount += 1."""
         with self._lock:
-            best: FrameLease | None = None
-            for slot in self._slots:
+            best_idx: int | None = None
+            best_lease: FrameLease | None = None
+            for idx, slot in enumerate(self._slots):
                 lease = slot.lease
                 if (
                     lease is not None
                     and not slot.revoked
-                    and slot.refcount > 0
                     and lease.source_id == expected_source_id
                     and lease.generation == expected_generation
-                    and (best is None or lease.sequence > best.sequence)
+                    and (best_lease is None or lease.sequence > best_lease.sequence)
                 ):
-                    best = lease
-            return best
+                    best_lease = lease
+                    best_idx = idx
+            if best_idx is None or best_lease is None:
+                return None
+            slot = self._slots[best_idx]
+            self._lease_seq += 1
+            consumer_lease_id = f"lease-{best_lease.generation}-{self._lease_seq}"
+            slot.refcount += 1
+            self._leases[consumer_lease_id] = best_idx
+            return FrameLease(
+                lease_id=consumer_lease_id,
+                slot_index=best_idx,
+                source_id=best_lease.source_id,
+                hwnd=best_lease.hwnd,
+                generation=best_lease.generation,
+                sequence=best_lease.sequence,
+                captured_qpc=best_lease.captured_qpc,
+                content_rect_phys=best_lease.content_rect_phys,
+                width=best_lease.width,
+                height=best_lease.height,
+                pitch=best_lease.pitch,
+                pixel_format=best_lease.pixel_format,
+                transform=best_lease.transform,
+                thumb_160x90_hash=best_lease.thumb_160x90_hash,
+            )
 
     def read_leased_bytes(self, lease_id: str) -> bytes:
         """Return a snapshot copy of BGRA bytes for an active, unrevoked lease."""
@@ -393,7 +425,7 @@ class OwnedFramePool:
             if slot_idx is None:
                 raise KeyError(f"unknown or released frame lease: {lease_id!r}")
             slot = self._slots[slot_idx]
-            if slot.revoked or slot.lease is None or slot.lease.lease_id != lease_id:
+            if slot.revoked or slot.lease is None or slot.refcount <= 0:
                 raise KeyError(f"revoked frame lease: {lease_id!r}")
             return bytes(slot.buffer)
 
@@ -406,7 +438,7 @@ class OwnedFramePool:
             if slot_idx is None:
                 raise KeyError(f"unknown or released frame lease: {lease_id!r}")
             slot = self._slots[slot_idx]
-            if slot.revoked or slot.lease is None or slot.lease.lease_id != lease_id:
+            if slot.revoked or slot.lease is None or slot.refcount <= 0:
                 raise KeyError(f"revoked frame lease: {lease_id!r}")
             lease = slot.lease
             crop = compute_zoom_crop(
@@ -480,6 +512,18 @@ class VisionSessionManager:
         self._active_hwnd: int | None = None
         self._active_source_id: str | None = None
         self._active_dwm_bounds: RectPhys | None = None
+        self._frame_ready_evt = threading.Event()
+
+    def matches_active_session(
+        self, *, hwnd: int, source_id: str, dwm_bounds_phys: RectPhys
+    ) -> bool:
+        with self._lock:
+            return (
+                self._state is VisionState.CAPTURING
+                and self._active_hwnd == hwnd
+                and self._active_source_id == source_id
+                and self._active_dwm_bounds == dwm_bounds_phys
+            )
 
     @property
     def state(self) -> VisionState:
@@ -528,6 +572,7 @@ class VisionSessionManager:
 
         with self._lock:
             self._pool.revoke_all()
+            self._frame_ready_evt.clear()
             self._generation += 1
             gen = self._generation
             self._active_hwnd = hwnd
@@ -551,7 +596,7 @@ class VisionSessionManager:
         self.on_native_frame(frame)
 
     def on_native_frame(self, frame: RawCapturedFrame) -> FrameLease | None:
-        """Publish a native callback frame if its generation, HWND, and source are current."""
+        """Publish a native callback frame (unpinned until acquired) if session is current."""
         with self._lock:
             if (
                 self._state is not VisionState.CAPTURING
@@ -564,14 +609,22 @@ class VisionSessionManager:
                 return None
             dwm_bounds = self._active_dwm_bounds
 
-        return self._pool.publish_frame(
+        lease = self._pool.publish_frame(
             frame,
             dwm_bounds_phys=dwm_bounds,
             max_edge_delta_px=self._max_edge_delta_px,
+            pin=False,
         )
+        if lease is not None:
+            self._frame_ready_evt.set()
+        return lease
 
-    def acquire_frame(self, *, source_id: str) -> FrameLease | None:
-        """Return the latest active frame lease for source_id in the current generation."""
+    def acquire_frame(
+        self, *, source_id: str, wait_timeout_ms: int = 0
+    ) -> FrameLease | None:
+        """Return a newly pinned lease for source_id, optionally awaiting first frame."""
+        if wait_timeout_ms > 0 and not self._frame_ready_evt.is_set():
+            self._frame_ready_evt.wait(timeout=wait_timeout_ms / 1000.0)
         with self._lock:
             if self._state is not VisionState.CAPTURING or self._active_source_id != source_id:
                 return None
@@ -601,11 +654,19 @@ class VisionSessionManager:
 class Win32WgcBackend:
     """Concrete windows-capture>=2.0.1 per-HWND backend (lazy import on win32)."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        source_id_resolver: Callable[[int], str] | None = None,
+        origin_resolver: Callable[[int], tuple[int, int]] | None = None,
+    ) -> None:
         self._lock = threading.Lock()
         self._control: object | None = None
-        self._stop_evt = threading.Event()
+        self._stop_requested = threading.Event()
+        self._closed_evt = threading.Event()
         self._seq: int = 0
+        self._source_id_resolver = source_id_resolver
+        self._origin_resolver = origin_resolver
 
     def start_window_capture(
         self,
@@ -624,11 +685,14 @@ class Win32WgcBackend:
             WindowsCapture,
         )
 
+        from kaya.platform_win32 import query_window_dwm_bounds
+
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel32.QueryPerformanceCounter.argtypes = [ctypes.POINTER(ctypes.c_int64)]
         kernel32.QueryPerformanceCounter.restype = wintypes.BOOL
 
-        self._stop_evt.clear()
+        self._stop_requested.clear()
+        self._closed_evt.clear()
         capture = WindowsCapture(
             cursor_capture=False,
             draw_border=False,
@@ -636,24 +700,36 @@ class Win32WgcBackend:
         )
 
         def on_frame_arrived(frame: Frame, capture_control: InternalCaptureControl) -> None:
-            if self._stop_evt.is_set():
+            if self._stop_requested.is_set():
                 capture_control.stop()
                 return
             qpc = ctypes.c_int64(0)
             kernel32.QueryPerformanceCounter(ctypes.byref(qpc))
             buf = frame.frame_buffer
             h, w = int(buf.shape[0]), int(buf.shape[1])
+            origin = (0, 0)
+            if self._origin_resolver is not None:
+                origin = self._origin_resolver(hwnd)
+            else:
+                dwm = query_window_dwm_bounds(hwnd)
+                if dwm is not None:
+                    origin = (dwm.left, dwm.top)
+            src_id = (
+                self._source_id_resolver(hwnd)
+                if self._source_id_resolver is not None
+                else f"hwnd:{hwnd}"
+            )
             with self._lock:
                 self._seq += 1
                 seq = self._seq
             on_frame(
                 RawCapturedFrame(
                     hwnd=hwnd,
-                    source_id=f"hwnd:{hwnd}",
+                    source_id=src_id,
                     generation=generation,
                     sequence=seq,
                     captured_qpc=int(qpc.value),
-                    origin_phys=(0, 0),
+                    origin_phys=origin,
                     content_width=w,
                     content_height=h,
                     buffer_width=w,
@@ -665,7 +741,7 @@ class Win32WgcBackend:
             )
 
         def on_closed() -> None:
-            self._stop_evt.set()
+            self._closed_evt.set()
 
         capture.event(on_frame_arrived)
         capture.event(on_closed)
@@ -675,7 +751,7 @@ class Win32WgcBackend:
             self._control = control
 
     def stop_capture(self, *, timeout_ms: int = 500) -> bool:
-        self._stop_evt.set()
+        self._stop_requested.set()
         with self._lock:
             control = self._control
             self._control = None
@@ -684,4 +760,4 @@ class Win32WgcBackend:
         stop_fn = getattr(control, "stop", None)
         if callable(stop_fn):
             stop_fn()
-        return self._stop_evt.wait(timeout=max(0.01, timeout_ms / 1000.0))
+        return self._closed_evt.wait(timeout=max(0.01, timeout_ms / 1000.0))

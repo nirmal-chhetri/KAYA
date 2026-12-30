@@ -75,3 +75,23 @@ class WatchdogRunnerTests(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("WatchdogProc", proc.stdout)
+
+    def test_on_halt_hotkey_latches_without_sticking_fake_keys_in_journal(self) -> None:
+        from kaya.watchdog.shm import SHM_TOTAL_SIZE, HaltReason, init_shm_buffer
+        from kaya.watchdog.win32_watchdog import (
+            FakeSignalSink,
+            OwnedInputJournal,
+            WatchdogConfig,
+            WatchdogController,
+        )
+
+        sid = b"kaya-hotkey-test"
+        shm = bytearray(SHM_TOTAL_SIZE)
+        init_shm_buffer(shm, session_id=sid)
+        sink = FakeSignalSink()
+        journal = OwnedInputJournal()
+        ctrl = WatchdogController(shm, WatchdogConfig(session_id=sid), sink, journal)
+        ctrl.on_halt_hotkey()
+        self.assertTrue(ctrl.is_halted)
+        self.assertIs(ctrl.halt_reason, HaltReason.HOTKEY)
+        self.assertEqual(journal.user_held_keys, frozenset())

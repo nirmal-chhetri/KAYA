@@ -192,6 +192,23 @@ class Win32OcrPipelineTests(unittest.TestCase):
         self.assertEqual(res.reason_code, "auth_or_password_detected")
         self.assertEqual(res.nodes, ())
 
+        # I3: 3-word split auth phrase ("One", "Time", "Code") must also be caught
+        three_words = (
+            RawOcrWord(text="Enter", rect_phys=RectPhys(0, 0, 40, 10)),
+            RawOcrWord(text="One", rect_phys=RectPhys(45, 0, 75, 10)),
+            RawOcrWord(text="Time", rect_phys=RectPhys(80, 0, 115, 10)),
+            RawOcrWord(text="Code", rect_phys=RectPhys(120, 0, 160, 10)),
+        )
+        res3 = OcrPipeline(_FakeOcrBackend(words=three_words)).run_ocr(
+            bgra_bytes=b"\x00" * 1600,
+            width=20,
+            height=20,
+            origin_phys=(0, 0),
+            uia_nodes=(),
+        )
+        self.assertFalse(res3.ok)
+        self.assertTrue(res3.has_auth_or_password_screen)
+
     def test_uia_iou_dedup_exact_refs_and_sanitization(self) -> None:
         self.assertAlmostEqual(
             compute_rect_iou(RectPhys(0, 0, 100, 100), RectPhys(0, 0, 100, 100)),

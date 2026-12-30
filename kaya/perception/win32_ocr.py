@@ -139,12 +139,14 @@ def _ocr_words_contain_auth(words: Sequence[RawOcrWord]) -> bool:
         comp = sanitize_untrusted_text(word.text).comparison
         if _AUTH_OCR_RE.search(comp) is not None:
             return True
-    # Also screen adjacent word pairs (e.g. "Verification" + "Code") across all raw words.
-    for idx in range(len(words) - 1):
-        pair_text = f"{words[idx].text} {words[idx + 1].text}"
-        comp = sanitize_untrusted_text(pair_text).comparison
-        if _AUTH_OCR_RE.search(comp) is not None:
-            return True
+    # Screen 2-word and 3-word windows (e.g. "Verification Code", "One Time Code") across ALL raw words.
+    n = len(words)
+    for win_len in (2, 3):
+        for idx in range(n - win_len + 1):
+            phrase = " ".join(words[idx + k].text for k in range(win_len))
+            comp = sanitize_untrusted_text(phrase).comparison
+            if _AUTH_OCR_RE.search(comp) is not None:
+                return True
     return False
 
 

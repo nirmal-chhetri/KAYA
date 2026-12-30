@@ -17,6 +17,7 @@ Stdlib-only plus kaya.core.schemas and kaya.safety.sanitizer.
 from __future__ import annotations
 
 import pathlib
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -34,6 +35,22 @@ SYS2_RESPONSE_RESERVE: int = 352
 IMAGE_PATCH_STRIDE: int = 32
 IMAGE_WRAPPER_OVERHEAD_TOKENS: int = 16
 MESSAGE_TEMPLATE_OVERHEAD_TOKENS: int = 12
+
+_SECTION_MARKER_RE = re.compile(
+    r"(?:<<<(?:END_)?UNTRUSTED_OBSERVATION>>>|"
+    r"\[/?(?:AUTHORITATIVE_PERMISSIONS|USER_GOAL|VERIFIED_HISTORY)\])",
+    re.IGNORECASE,
+)
+
+
+def _clean_untrusted_field(text: str) -> str:
+    """Sanitize untrusted text AND strip prompt section-framing markers (C2, T3)."""
+    cleaned = sanitize_untrusted_text(text).display
+    while True:
+        replaced, count = _SECTION_MARKER_RE.subn("", cleaned)
+        if count == 0:
+            return replaced
+        cleaned = replaced
 
 
 class PromptBudgetExceededError(ValueError):
@@ -70,15 +87,29 @@ def estimate_image_tokens(
 
 
 def estimate_text_tokens(text: str) -> int:
-    """Conservative upper-bound token estimator avoiding unsafe len(utf8)//2 underestimates."""
+    """Conservative upper-bound token estimator avoiding unsafe half-UTF-8 underestimates (I4)."""
     if type(text) is not str:
         raise TypeError(f"text must be a str (got {type(text).__name__})")
     if not text:
         return 0
     utf8_len = len(text.encode("utf-8"))
     word_count = len(text.split())
-    # Conservative ceiling: never underestimates dense punctuation, CJK, or Indic UTF-8 bytes.
-    return max((utf8_len // 2) + 2, word_count + (len(text) // 4) + 1)
+    alpha_ascii = 0
+    non_alpha_ascii = 0
+    non_ascii_bytes = 0
+    for ch in text:
+        code = ord(ch)
+        if code >= 0x80:
+            non_ascii_bytes += len(ch.encode("utf-8"))
+        elif ch.isspace():
+            continue
+        elif ch.isalpha():
+            alpha_ascii += 1
+        else:
+            # Digits and ASCII punctuation frequently tokenize 1 char per token in BPE.
+            non_alpha_ascii += 1
+    structural = non_ascii_bytes + non_alpha_ascii + ((alpha_ascii + 2) // 3) + word_count + 2
+    return max((utf8_len // 2) + 2, structural)
 
 
 def load_prompt_template(path: pathlib.Path) -> str:
@@ -180,22 +211,23 @@ def _render_permissions(perms: PermissionView) -> str:
 
 
 def _render_observation(obs: ObservationBundle) -> str:
-    safe_title = sanitize_untrusted_text(obs.fg_title).display
+    safe_title = _clean_untrusted_field(obs.fg_title)
+    safe_source = _clean_untrusted_field(obs.source_id)
     lines = [
         "<<<UNTRUSTED_OBSERVATION>>>",
-        f"obs_id={obs.obs_id} source_id={obs.source_id} protection={obs.protection}",
-        f"exe={sanitize_untrusted_text(obs.fg_exe).display} title={safe_title}",
+        f"obs_id={_clean_untrusted_field(obs.obs_id)} source_id={safe_source} protection={obs.protection}",
+        f"exe={_clean_untrusted_field(obs.fg_exe)} title={safe_title}",
     ]
     if obs.fg_verified_origin is not None:
-        lines.append(f"verified_origin={obs.fg_verified_origin}")
+        lines.append(f"verified_origin={_clean_untrusted_field(obs.fg_verified_origin)}")
     elif obs.fg_display_address is not None:
         lines.append(
-            f"untrusted_display_address={sanitize_untrusted_text(obs.fg_display_address).display}"
+            f"untrusted_display_address={_clean_untrusted_field(obs.fg_display_address)}"
         )
     lines.append(f"nodes={len(obs.nodes)}")
     for node in obs.nodes:
-        safe_name = sanitize_untrusted_text(node.name).display
-        safe_role = sanitize_untrusted_text(node.role).display
+        safe_name = _clean_untrusted_field(node.name)
+        safe_role = _clean_untrusted_field(node.role)
         r = node.rect_phys
         caps: list[str] = []
         if node.supports_invoke:
@@ -213,8 +245,8 @@ def _render_observation(obs: ObservationBundle) -> str:
 
 
 def _render_history_line(turn: HistoryTurn) -> str:
-    act = sanitize_untrusted_text(turn.redacted_action).display
-    out = sanitize_untrusted_text(turn.redacted_outcome).display
+    act = _clean_untrusted_field(turn.redacted_action)
+    out = _clean_untrusted_field(turn.redacted_outcome)
     return f"Step {turn.step_index}: {act} -> {out}"
 
 
@@ -235,11 +267,20 @@ def build_turn_prompt(
         raise ValueError("context_limit must be > 0")
     if type(response_reserve) is not int or response_reserve <= 0:
         raise ValueError("response_reserve must be > 0")
+    if (
+        observation.protection != "PERMITTED"
+        or observation.focused_is_password is not False
+        or observation.has_auth_or_password_screen is not False
+    ):
+        raise PermissionError(
+            f"refusing to serialize non-PERMITTED or sensitive observation "
+            f"(protection={observation.protection!r})"
+        )
 
     sys_text = system_prompt.strip()
     if not sys_text:
         raise ValueError("system_prompt must be non-empty")
-    goal_text = f"[USER_GOAL]\n{sanitize_untrusted_text(user_goal).display}\n[/USER_GOAL]"
+    goal_text = f"[USER_GOAL]\n{_clean_untrusted_field(user_goal)}\n[/USER_GOAL]"
     perm_text = _render_permissions(permissions)
     obs_text = _render_observation(observation)
     rubric_text = f"\n\n{system2_rubric.strip()}" if system2_rubric and system2_rubric.strip() else ""

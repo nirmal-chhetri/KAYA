@@ -247,7 +247,11 @@ class Win32UiaWorkerTests(unittest.TestCase):
         self.assertEqual(len(res.nodes), MAX_UIA_NODES)
         self.assertEqual(res.nodes[0].ref, "#1")
         self.assertNotIn("<|im_start|>", res.nodes[0].name)
+        # Verify backend.verify_element is actually consulted (I1)
+        backend.verified_keys[("obs-ok", "#1")] = "app:settings_fixture"
         self.assertTrue(worker.verify_cached_target(obs_id="obs-ok", ref="#1", source_id="app:settings_fixture"))
+        backend.verified_keys.clear()
+        self.assertFalse(worker.verify_cached_target(obs_id="obs-ok", ref="#1", source_id="app:settings_fixture"))
         self.assertFalse(worker.verify_cached_target(obs_id="obs-ok", ref="#1", source_id="app:other"))
 
         # Source switch invalidates cache
@@ -259,6 +263,33 @@ class Win32UiaWorkerTests(unittest.TestCase):
         self.assertTrue(res_other.ok)
         self.assertFalse(worker.verify_cached_target(obs_id="obs-ok", ref="#1", source_id="app:settings_fixture"))
         self.assertGreaterEqual(backend.invalidations, 1)
+
+    def test_missing_focus_evidence_stays_unknown_and_automation_id_auth_caught(self) -> None:
+        # C6: Unobserved focus state MUST fail closed as UNKNOWN
+        backend_no_focus = _FakeUiaBackend(
+            RawUiaSnapshot(elements=(_elem(1, name="Plain"),), focus_observed=False)
+        )
+        res_unknown = UiaWorker(backend_no_focus).collect_observation(
+            obs_id="obs-nf", target=_target(), scope_permitted=True
+        )
+        self.assertFalse(res_unknown.ok)
+        self.assertEqual(res_unknown.protection, "UNKNOWN")
+        self.assertIsNone(res_unknown.focused_is_password)
+
+        # C6: Auth indicator inside automation_id caught even with generic visible label
+        backend_auto = _FakeUiaBackend(
+            RawUiaSnapshot(
+                elements=(_elem(1, name="Continue", automation_id="otp_verification_code"),),
+                focus_observed=True,
+                focused_is_password=False,
+            )
+        )
+        res_auto = UiaWorker(backend_auto).collect_observation(
+            obs_id="obs-auto-auth", target=_target(), scope_permitted=True
+        )
+        self.assertFalse(res_auto.ok)
+        self.assertEqual(res_auto.protection, "RESTRICTED")
+        self.assertTrue(res_auto.has_auth_or_password_screen)
 
     def test_single_slot_timeout_quarantines_stuck_worker_and_discards_late_result(self) -> None:
         release_evt = threading.Event()

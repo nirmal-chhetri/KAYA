@@ -189,19 +189,66 @@ class ControlPillTests(unittest.TestCase):
         ctrl.on_mouse_down(now_ms=1400, inside_approve_btn=True, inside_deny_btn=False)
         self.assertIsNone(ctrl.on_mouse_up(now_ms=1500, inside_approve_btn=False, inside_deny_btn=False))
 
-        # Focus loss cancels active press
+        # C7: Focus loss invalidates and collapses the active approval card immediately
         ctrl.on_mouse_down(now_ms=1600, inside_approve_btn=True, inside_deny_btn=False)
         ctrl.on_focus_lost()
+        self.assertIs(ctrl.visibility, PillVisibility.HIDDEN_TRAY)
+        self.assertIsNone(ctrl.active_card)
         self.assertIsNone(ctrl.on_mouse_up(now_ms=1700, inside_approve_btn=True, inside_deny_btn=False))
 
-        # Fresh completed press+release inside approve button succeeds ONCE and collapses card
+        # Re-present a fresh card (req-1b) with min_evidence_seq=5; mouse evidence_seq must exceed 5
+        ctrl.show_approval_card(
+            ApprovalRequest(
+                request_id="req-1b",
+                validity_key=ValidityKey("sess-1", "task-1", (0, 0), 1, "obs-1"),
+                action_digest="b" * 64,
+                origin="app:mail",
+                destination="https://mail.example.org",
+                presented_at_ms=1750,
+                expires_ms=10_000,
+                min_evidence_seq=5,
+            ),
+            source="app:mail",
+            effect_summary="Send email",
+            payload_preview="Subject: Report",
+            recipient="alice@example.org",
+            scope_summary="One-time send",
+            now_ms=1750,
+            monitor=primary,
+        )
         ctrl.on_mouse_down(now_ms=1800, inside_approve_btn=True, inside_deny_btn=False)
         ev = ctrl.on_mouse_up(now_ms=1900, inside_approve_btn=True, inside_deny_btn=False)
         self.assertIsNotNone(ev)
         assert ev is not None
         self.assertTrue(ev.approved)
-        self.assertEqual(ev.request_id, "req-1")
+        self.assertEqual(ev.request_id, "req-1b")
+        self.assertGreater(ev.evidence_seq, 5)
         self.assertIs(ctrl.visibility, PillVisibility.HIDDEN_TRAY)
+
+        # C7: Replayed chord_seq across subsequent requests is rejected
+        ctrl.show_approval_card(
+            _approval_req(request_id="req-kb-1", expires_at_ms=10_000),
+            source="app:mail",
+            effect_summary="Send email",
+            payload_preview="Draft 1",
+            recipient="bob@example.org",
+            scope_summary="One-time send",
+            now_ms=2000,
+            monitor=primary,
+        )
+        kb1 = ctrl.on_keyboard_decision(now_ms=2100, approved=True, chord_seq=7)
+        self.assertIsNotNone(kb1)
+        ctrl.show_approval_card(
+            _approval_req(request_id="req-kb-2", expires_at_ms=10_000),
+            source="app:mail",
+            effect_summary="Send email",
+            payload_preview="Draft 2",
+            recipient="bob@example.org",
+            scope_summary="One-time send",
+            now_ms=2200,
+            monitor=primary,
+        )
+        self.assertIsNone(ctrl.on_keyboard_decision(now_ms=2300, approved=True, chord_seq=7))
 
         # Replayed release or keyboard decision after consumption returns None
         self.assertIsNone(ctrl.on_mouse_up(now_ms=1950, inside_approve_btn=True, inside_deny_btn=False))

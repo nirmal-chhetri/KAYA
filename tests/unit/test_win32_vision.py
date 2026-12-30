@@ -301,3 +301,44 @@ class Win32VisionTests(unittest.TestCase):
         self.assertEqual(crop_buf.bgra_bytes[:4], bytes([8, 8, 16, 255]))
         self.assertEqual(lease.transform.content_w, 400)
         self.assertEqual(lease.transform.content_h, 400)
+
+    def test_streaming_wgc_recycles_unpinned_slots_and_concurrent_readers_get_distinct_leases(
+        self,
+    ) -> None:
+        # C4: Streaming 5 WGC frames through VisionSessionManager must NOT exhaust 2-slot pool
+        backend = _FakeWgcBackend(stop_ok=True)
+        mgr = VisionSessionManager(backend)
+        bounds = RectPhys(0, 0, 40, 30)
+        gen = mgr.start_session(
+            hwnd=1001,
+            source_id="app:stream",
+            dwm_bounds_phys=bounds,
+            scope_permitted=True,
+            hud_excluded_verified=True,
+        )
+        for seq in range(1, 6):
+            mgr.on_native_frame(
+                _raw_frame(
+                    hwnd=1001,
+                    source_id="app:stream",
+                    generation=gen,
+                    sequence=seq,
+                    content_width=40,
+                    content_height=30,
+                    bgra_bytes=_solid_bgra(40, 30, fill_byte=seq),
+                )
+            )
+        self.assertEqual(mgr.pool.stats.dropped_while_borrowed, 0)
+        self.assertEqual(mgr.pool.stats.published, 5)
+
+        # Two concurrent acquire_frame readers get distinct lease_ids; releasing one preserves the other!
+        r1 = mgr.acquire_frame(source_id="app:stream")
+        r2 = mgr.acquire_frame(source_id="app:stream")
+        self.assertIsNotNone(r1)
+        self.assertIsNotNone(r2)
+        assert r1 is not None and r2 is not None
+        self.assertNotEqual(r1.lease_id, r2.lease_id)
+        self.assertEqual(r1.sequence, 5)
+        mgr.pool.release_lease(r1.lease_id)
+        self.assertEqual(mgr.pool.read_leased_bytes(r2.lease_id)[0], 5)
+        mgr.pool.release_lease(r2.lease_id)

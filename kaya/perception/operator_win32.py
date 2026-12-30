@@ -10,6 +10,7 @@ visual capture, and keeps written_bytes strictly 0.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
@@ -30,6 +31,13 @@ from kaya.safety.ledger import AuthLedger
 from kaya.safety.sanitizer import sanitize_untrusted_text
 
 DEFAULT_MAX_SKEW_QPC: int = 50_000_000  # ~5 s at 10 MHz QPC
+DEFAULT_FIRST_FRAME_WAIT_MS: int = 120
+_ANCHOR_AUTH_RE = re.compile(
+    r"\b(?:password|passcode|passkey|one[\s-]?time[\s-]?(?:code|password|pin)|"
+    r"2fa|mfa|otp|two[\s-]?factor|verification[\s-]?code|security[\s-]?code|"
+    r"cvv|cvc|pin[\s-]?code|seed[\s-]?phrase|recovery[\s-]?key)\b",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -282,27 +290,38 @@ class Win32GuideOperator:
                     has_auth_or_password_screen=None,
                 )
 
-            try:
-                self._vision_manager.start_session(
-                    hwnd=fg.hwnd,
-                    source_id=fg.source_id,
-                    dwm_bounds_phys=fg.dwm_bounds_phys,
-                    scope_permitted=True,
-                    hud_excluded_verified=True,
-                )
-            except (PermissionError, RuntimeError):
-                return self._build_fail_closed_bundle(
-                    obs_id=obs_id,
-                    fg=fg,
-                    protection="UNKNOWN",
-                    captured_qpc=captured_qpc,
-                    fg_verified_origin=uia_res.fg_verified_origin,
-                    fg_display_address=uia_res.fg_display_address,
-                    focused_is_password=uia_res.focused_is_password,
-                    has_auth_or_password_screen=None,
-                )
+            started_transient_session = False
+            if not self._vision_manager.matches_active_session(
+                hwnd=fg.hwnd,
+                source_id=fg.source_id,
+                dwm_bounds_phys=fg.dwm_bounds_phys,
+            ):
+                try:
+                    self._vision_manager.start_session(
+                        hwnd=fg.hwnd,
+                        source_id=fg.source_id,
+                        dwm_bounds_phys=fg.dwm_bounds_phys,
+                        scope_permitted=True,
+                        hud_excluded_verified=True,
+                    )
+                    started_transient_session = True
+                except (PermissionError, RuntimeError):
+                    return self._build_fail_closed_bundle(
+                        obs_id=obs_id,
+                        fg=fg,
+                        protection="UNKNOWN",
+                        captured_qpc=captured_qpc,
+                        fg_verified_origin=uia_res.fg_verified_origin,
+                        fg_display_address=uia_res.fg_display_address,
+                        focused_is_password=uia_res.focused_is_password,
+                        has_auth_or_password_screen=None,
+                    )
 
-            lease = self._vision_manager.acquire_frame(source_id=fg.source_id)
+            wait_ms = DEFAULT_FIRST_FRAME_WAIT_MS if started_transient_session else 0
+            lease = self._vision_manager.acquire_frame(
+                source_id=fg.source_id,
+                wait_timeout_ms=wait_ms,
+            )
             if lease is None or abs(captured_qpc - lease.captured_qpc) > self._max_skew_qpc:
                 if lease is not None:
                     self._vision_manager.pool.release_lease(lease.lease_id)
@@ -365,6 +384,8 @@ class Win32GuideOperator:
                 frame_lease_id = lease.lease_id
             else:
                 self._vision_manager.pool.release_lease(lease.lease_id)
+                if started_transient_session:
+                    self._vision_manager.stop_session()
 
         epoch_pair, turn_gen = self._current_epoch_and_gen()
         safe_title = sanitize_untrusted_text(fg.title).display
@@ -396,11 +417,18 @@ class Win32GuideOperator:
         )
 
     async def capture_deictic_anchor(self, *, grant_id: str) -> DeicticAnchor:
-        """Capture a scoped cursor/selection anchor without background clipboard scraping."""
+        """Capture a scoped cursor/selection anchor with strict Layer 2 / T6 screening."""
         fg = self._window_info.get_foreground()
         if fg is None:
             raise RuntimeError("no foreground window available for deictic anchor")
         self._require_read_scope(grant_id=grant_id, fg=fg)
+
+        if fg.is_elevated is not False or fg.is_secure_or_fullscreen_game is not False:
+            raise PermissionError(
+                "deictic anchor blocked on elevated, secure, fullscreen-game, or unknown surface"
+            )
+        if _ANCHOR_AUTH_RE.search(sanitize_untrusted_text(fg.title).comparison) is not None:
+            raise PermissionError("deictic anchor blocked on auth/password window title")
 
         cx, cy = fg.cursor_phys
         bounds = fg.dwm_bounds_phys
@@ -409,13 +437,11 @@ class Win32GuideOperator:
             cursor_norm = phys_to_vlm_norm(cx, cy, bounds)
 
         selected: str | None = None
-        if (
-            fg.selected_text is not None
-            and fg.is_elevated is False
-            and fg.is_secure_or_fullscreen_game is False
-        ):
-            cleaned = sanitize_untrusted_text(fg.selected_text).display.strip()
-            selected = cleaned or None
+        if fg.selected_text is not None:
+            san = sanitize_untrusted_text(fg.selected_text)
+            if _ANCHOR_AUTH_RE.search(san.comparison) is None:
+                cleaned = san.display.strip()
+                selected = cleaned or None
 
         return DeicticAnchor(
             cursor_phys=fg.cursor_phys,

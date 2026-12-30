@@ -233,9 +233,9 @@ def create_overlay_canvas_window(controller: OverlayController) -> object:
             self.setAccessibleName("KAYA Guide Overlay")
             self._apply_win32_ex_style()
 
-        def _apply_win32_ex_style(self) -> None:
+        def _apply_win32_ex_style(self) -> bool:
             if sys.platform != "win32":
-                return
+                return True
             import ctypes
             from ctypes import wintypes
 
@@ -253,7 +253,7 @@ def create_overlay_canvas_window(controller: OverlayController) -> object:
             ex_flags = 0x00080000 | 0x00000020 | 0x08000000 | 0x00000080
             cur = int(user32.GetWindowLongPtrW(hwnd, gwl_exstyle))
             user32.SetWindowLongPtrW(hwnd, gwl_exstyle, cur | ex_flags)
-            self._controller.verify_capture_exclusion((hwnd,))
+            return self._controller.verify_capture_exclusion((hwnd,))
 
         def sync_render(self) -> None:
             st = self._controller.state
@@ -261,10 +261,38 @@ def create_overlay_canvas_window(controller: OverlayController) -> object:
                 self.hide()
                 return
             sl = st.slices[0]
-            self.setGeometry(int(sl.qt_x), int(sl.qt_y), max(2, int(sl.qt_w)), max(2, int(sl.qt_h)))
+            self.setGeometry(round(sl.qt_x), round(sl.qt_y), max(2, round(sl.qt_w)), max(2, round(sl.qt_h)))
             self.show()
-            self._apply_win32_ex_style()
+            if not self._apply_win32_ex_style():
+                self.hide()
+                return
             self.update()
+
+        def nativeEvent(self, event_type: object, message: object) -> tuple[bool, int]:
+            if sys.platform == "win32":
+                import ctypes
+                from ctypes import wintypes
+
+                class _WinMsg(ctypes.Structure):
+                    _fields_ = [
+                        ("hwnd", wintypes.HWND),
+                        ("message", wintypes.UINT),
+                        ("wParam", wintypes.WPARAM),
+                        ("lParam", wintypes.LPARAM),
+                    ]
+
+                try:
+                    addr = int(message)  # type: ignore[call-overload]
+                    msg = _WinMsg.from_address(addr)
+                    if msg.message == 0x0084:  # WM_NCHITTEST
+                        _ = self._controller.decode_hit_test(int(msg.lParam))
+                        return (True, HTTRANSPARENT)
+                    if msg.message == 0x02E0:  # WM_DPICHANGED
+                        self._controller.invalidate_on_display_change()
+                        self.hide()
+                except (TypeError, ValueError, OSError):
+                    return super().nativeEvent(event_type, message)  # type: ignore[arg-type,return-value]
+            return super().nativeEvent(event_type, message)  # type: ignore[arg-type,return-value]
 
         def paintEvent(self, event: QPaintEvent) -> None:
             _ = event

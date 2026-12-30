@@ -221,6 +221,35 @@ class BrainClientTests(unittest.TestCase):
                 },
                 allow_thinking=False,
             )
+        # C3: allow_thinking=True still rejects unclosed <think> or empty post-</think> command
+        with self.assertRaises(InferenceProtocolError):
+            parse_chat_completion(
+                {"choices": [{"finish_reason": "stop", "message": {"content": "<think>unclosed"}}]},
+                allow_thinking=True,
+            )
+        with self.assertRaises(InferenceProtocolError):
+            parse_chat_completion(
+                {"choices": [{"finish_reason": "stop", "message": {"content": "<think>only thought</think>   "}}]},
+                allow_thinking=True,
+            )
+
+        # C3: Image tokens in prompt.budget or image_url parts rejected on CPU even if has_images=False
+        img_prompt = BuiltPrompt(
+            messages=(
+                {"role": "system", "content": "Sys"},
+                {"role": "user", "content": [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,AA=="}}]},
+            ),
+            budget=PromptTokenBudget(4096, 10, 10, 0, 10, 10, 160, 96, 296, 0),
+        )
+        cpu_transport = _FakeTransport(
+            props_response={"default_generation_settings": {"n_ctx": 4096}, "modalities": {"vision": False}},
+            completion_response={"choices": [{"finish_reason": "stop", "message": {"content": "say ok"}}]},
+        )
+        cpu_client = LlamaServerClient(host="127.0.0.1", port=8081, api_key="key-1", transport=cpu_transport)
+        with self.assertRaises(InferenceProtocolError):
+            cpu_client.complete_sys1(prompt=img_prompt, grammar='root ::= "say ok\\n"\n', has_images=False)
+        with self.assertRaises(InferenceProtocolError):
+            cpu_client.complete_sys2(prompt=img_prompt)
 
 
 class ServerManagerTests(unittest.TestCase):
@@ -322,6 +351,25 @@ class ServerManagerTests(unittest.TestCase):
             mgr.select_profile(power=PowerKind.AC, sample=None, now_ms=8000),
             ModelProfileKind.UNAVAILABLE,
         )
+
+        # I5: If start() raises after stop(), manager must NOT report stale 'running' state
+        class _FailOnSecondStartLauncher(_FakeLauncher):
+            def start(self, spec: object) -> int:
+                if self.gen >= 1:
+                    raise RuntimeError("spawn failed")
+                return super().start(spec)
+
+        fail_mgr = ServerManager(
+            settings=settings,
+            manifest=manifest,
+            launcher=_FailOnSecondStartLauncher(),
+            cooldown_ms=0,
+        )
+        fail_mgr.ensure_profile(power=PowerKind.AC, sample=rich_sample, now_ms=1000, port=8081)
+        with self.assertRaises(RuntimeError):
+            fail_mgr.ensure_profile(power=PowerKind.BATTERY, sample=fresh_sample, now_ms=7000, port=8082)
+        self.assertIs(fail_mgr.active_profile, ModelProfileKind.UNAVAILABLE)
+        self.assertEqual(fail_mgr.state, "stopped")
 
 
 class ConformalZoomGateTests(unittest.TestCase):

@@ -215,8 +215,17 @@ def parse_chat_completion(
     content = message.get("content")
     if type(content) is not str or not content.strip():
         raise InferenceProtocolError("completion content must be a non-empty string")
-    if not allow_thinking and ("<think>" in content or "</think>" in content):
-        raise InferenceProtocolError("leaked <think> reasoning block in System 1 output")
+    if not allow_thinking:
+        if "<think>" in content or "</think>" in content:
+            raise InferenceProtocolError("leaked <think> reasoning block in System 1 output")
+    elif "<think>" in content or "</think>" in content:
+        if "<think>" not in content or "</think>" not in content:
+            raise InferenceProtocolError("unclosed or malformed <think> block in System 2 output")
+        close_idx = content.rfind("</think>")
+        if close_idx < content.find("<think>"):
+            raise InferenceProtocolError("malformed </think> ordering in System 2 output")
+        if not content[close_idx + len("</think>") :].strip():
+            raise InferenceProtocolError("thinking-only output missing final command after </think>")
 
     parsed_lp: list[TokenLogprob] = []
     lp_obj = choice.get("logprobs")
@@ -270,6 +279,18 @@ def parse_chat_completion(
     )
 
 
+def _prompt_contains_images(prompt: BuiltPrompt) -> bool:
+    if prompt.budget.image_tokens > 0:
+        return True
+    for msg in prompt.messages:
+        content = msg.get("content")
+        if isinstance(content, list):
+            for part in content:
+                if isinstance(part, Mapping) and part.get("type") == "image_url":
+                    return True
+    return False
+
+
 class LlamaServerClient:
     """Authenticated loopback protocol client over an injected InferenceTransport."""
 
@@ -311,6 +332,18 @@ class LlamaServerClient:
         self._props = props
         return props
 
+    def _enforce_props_compatible(
+        self, *, props: ServerProps, prompt: BuiltPrompt, has_images: bool
+    ) -> None:
+        if (has_images or _prompt_contains_images(prompt)) and not props.vision_enabled:
+            raise InferenceProtocolError(
+                "image request refused: active server profile does not support vision"
+            )
+        if prompt.budget.total_tokens > props.n_ctx:
+            raise InferenceProtocolError(
+                f"prompt tokens ({prompt.budget.total_tokens}) exceed server n_ctx ({props.n_ctx})"
+            )
+
     def complete_sys1(
         self,
         *,
@@ -321,14 +354,7 @@ class LlamaServerClient:
         timeout_s: float | None = None,
     ) -> CompletionResult:
         props = self._props if self._props is not None else self.fetch_props(timeout_s=timeout_s)
-        if has_images and not props.vision_enabled:
-            raise InferenceProtocolError(
-                "image request refused: active server profile does not support vision"
-            )
-        if prompt.budget.total_tokens > props.n_ctx:
-            raise InferenceProtocolError(
-                f"prompt tokens ({prompt.budget.total_tokens}) exceed server n_ctx ({props.n_ctx})"
-            )
+        self._enforce_props_compatible(props=props, prompt=prompt, has_images=has_images)
         payload = build_sys1_request(
             prompt=prompt,
             grammar=grammar,
@@ -352,10 +378,7 @@ class LlamaServerClient:
         timeout_s: float | None = None,
     ) -> CompletionResult:
         props = self._props if self._props is not None else self.fetch_props(timeout_s=timeout_s)
-        if prompt.budget.total_tokens > props.n_ctx:
-            raise InferenceProtocolError(
-                f"prompt tokens ({prompt.budget.total_tokens}) exceed server n_ctx ({props.n_ctx})"
-            )
+        self._enforce_props_compatible(props=props, prompt=prompt, has_images=False)
         payload = build_sys2_request(
             prompt=prompt,
             max_tokens=max_tokens,
@@ -377,10 +400,7 @@ class LlamaServerClient:
         timeout_s: float | None = None,
     ) -> CompletionResult:
         props = self._props if self._props is not None else self.fetch_props(timeout_s=timeout_s)
-        if prompt.budget.total_tokens > props.n_ctx:
-            raise InferenceProtocolError(
-                f"chat tokens ({prompt.budget.total_tokens}) exceed server n_ctx ({props.n_ctx})"
-            )
+        self._enforce_props_compatible(props=props, prompt=prompt, has_images=False)
         payload = build_chat_request(prompt=prompt, max_tokens=max_tokens)
         raw = self._transport.post_json(
             "/v1/chat/completions",
