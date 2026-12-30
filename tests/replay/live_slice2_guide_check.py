@@ -59,70 +59,95 @@ def run_live_slice2_probe() -> dict[str, object]:
         record["status"] = "skipped_non_windows"
         return record
 
+    import ctypes
+    from ctypes import wintypes
+
     from PySide6.QtWidgets import QApplication, QWidget
 
     from kaya.perception.win32_uia import UiaScopeTarget, UiaWorker, Win32ComMtaUiaBackend
+    from kaya.supervisor import BoundedChildSupervisor, Win32JobBackend
     from kaya.ui.control_pill import ControlPillController, create_control_pill_window
-    from kaya.ui.guide_fixture import ConsentingFixtureModel, create_consenting_fixture_window
     from kaya.ui.overlay_canvas import OverlayController, create_overlay_canvas_window
 
     app = QApplication.instance() or QApplication([])
-    model = ConsentingFixtureModel(pid=os.getpid())
-    fixture = create_consenting_fixture_window(model)
     overlay_ctrl = OverlayController()
     pill_ctrl = ControlPillController()
     overlay_win = create_overlay_canvas_window(overlay_ctrl)
     pill_win = create_control_pill_window(pill_ctrl)
-    assert isinstance(fixture, QWidget)
     assert isinstance(overlay_win, QWidget)
     assert isinstance(pill_win, QWidget)
-
-    fixture.show()
     app.processEvents()
 
-    fixture_hwnd = int(fixture.winId())
     overlay_hwnd = int(overlay_win.winId())
     pill_hwnd = int(pill_win.winId())
-
-    dwm_bounds = query_window_dwm_bounds(fixture_hwnd)
     overlay_aff_ok = set_and_verify_display_affinity(overlay_hwnd, WDA_EXCLUDEFROMCAPTURE)
     pill_aff_ok = set_and_verify_display_affinity(pill_hwnd, WDA_EXCLUDEFROMCAPTURE)
 
-    uia_worker = UiaWorker(
-        Win32ComMtaUiaBackend(),
-        excluded_hwnds=frozenset({overlay_hwnd, pill_hwnd}),
-    )
-    uia_res = uia_worker.collect_observation(
-        obs_id="live-obs-1",
-        target=UiaScopeTarget(
-            hwnd=fixture_hwnd,
-            pid=os.getpid(),
-            exe="python.exe",
-            title="KAYA Consenting Settings Fixture",
-            source_id="app:consenting_fixture",
-            is_elevated=False,
-            is_secure_or_fullscreen_game=False,
-            is_browser=False,
-        ),
-        scope_permitted=True,
-    )
-    uia_worker.close()
+    # Launch the consenting fixture in its OWN process inside a kill-on-close Win32 Job Object
+    # (realistic cross-process UIA boundary, never same-thread Qt UIA deadlock).
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+    user32.FindWindowW.restype = wintypes.HWND
 
-    for win in (fixture, overlay_win, pill_win):
-        win.close()
-    app.processEvents()
+    sup = BoundedChildSupervisor(Win32JobBackend())
+    sup.start([sys.executable, "-m", "kaya", "--guide-fixture"])
+    fixture_hwnd = 0
+    try:
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            found = int(user32.FindWindowW(None, "KAYA Consenting Settings Fixture") or 0)
+            if found > 0:
+                fixture_hwnd = found
+                break
+            time.sleep(0.05)
+
+        fixture_pid = sup.pid or 0
+        dwm_bounds = query_window_dwm_bounds(fixture_hwnd) if fixture_hwnd > 0 else None
+
+        uia_backend = Win32ComMtaUiaBackend()
+        uia_backend.warmup()
+        uia_worker = UiaWorker(
+            uia_backend,
+            excluded_pids=frozenset({os.getpid()}),
+            excluded_hwnds=frozenset({overlay_hwnd, pill_hwnd}),
+        )
+        try:
+            uia_res = uia_worker.collect_observation(
+                obs_id="live-obs-1",
+                target=UiaScopeTarget(
+                    hwnd=fixture_hwnd,
+                    pid=fixture_pid,
+                    exe="python.exe",
+                    title="KAYA Consenting Settings Fixture",
+                    source_id="app:consenting_fixture",
+                    is_elevated=False,
+                    is_secure_or_fullscreen_game=False,
+                    is_browser=False,
+                ),
+                scope_permitted=True,
+            )
+        finally:
+            uia_worker.close()
+    finally:
+        job_stopped = sup.stop(timeout_ms=2000)
+        for win in (overlay_win, pill_win):
+            win.close()
+        app.processEvents()
 
     record.update(
         {
             "status": "completed",
             "elapsed_ms": int((time.monotonic() - started) * 1000),
+            "fixture_job_stopped": job_stopped,
             "dwm_bounds_detected": dwm_bounds is not None,
             "overlay_affinity_verified": overlay_aff_ok,
             "pill_affinity_verified": pill_aff_ok,
             "uia_ok": uia_res.ok,
+            "uia_reason_code": uia_res.reason_code,
+            "uia_protection": uia_res.protection,
             "uia_node_count": len(uia_res.nodes),
+            "uia_node_names": [n.name for n in uia_res.nodes if n.name],
             "uia_elapsed_ms": uia_res.elapsed_ms,
-            "fixture_injected_events": model.injected_event_count,
         }
     )
     return record

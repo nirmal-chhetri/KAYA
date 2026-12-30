@@ -609,6 +609,10 @@ class Win32ComMtaUiaBackend:
         with self._lock:
             return self._thread is not None and self._thread.is_alive()
 
+    def warmup(self) -> None:
+        """Start the persistent T2 COM MTA thread and initialize IUIAutomation2."""
+        self._ensure_started()
+
     def _ensure_started(self) -> None:
         if sys.platform != "win32":
             raise RuntimeError("Win32ComMtaUiaBackend requires Windows")
@@ -646,11 +650,14 @@ class Win32ComMtaUiaBackend:
             return
 
         try:
+            # Ensure comtypes initializes MTA (0) rather than STA (2) on first import (docs/04 §1.B).
+            sys.coinit_flags = _COINIT_MULTITHREADED  # type: ignore[attr-defined]
             import comtypes.client
 
             uia_mod = comtypes.client.GetModule("UIAutomationCore.dll")
+            # CLSID_CUIAutomation8 ({e22ad333-b25f-460c-83d0-0581107395c9}) implements IUIAutomation2.
             uia = comtypes.client.CreateObject(
-                "{ff48dba4-60ef-4201-aa87-54103eef594e}",
+                "{e22ad333-b25f-460c-83d0-0581107395c9}",
                 interface=uia_mod.IUIAutomation2,
             )
             uia.ConnectionTimeout = self._conn_timeout_ms
@@ -658,7 +665,7 @@ class Win32ComMtaUiaBackend:
             cache_req = uia.CreateCacheRequest()
             for prop_id in UIA_BASE_PROPERTY_IDS:
                 cache_req.AddProperty(prop_id)
-            cache_req.TreeScope = 4  # TreeScope_Subtree
+            cache_req.TreeScope = 1  # TreeScope_Element for FindAllBuildCache/BuildCache
             self._init_done.set()
 
             while True:
@@ -679,6 +686,39 @@ class Win32ComMtaUiaBackend:
         finally:
             ole32.CoUninitialize()
 
+    def _find_browser_chrome_address(
+        self, uia: object, uia_mod: object, cache_req: object, root: object
+    ) -> str | None:
+        """Walk browser chrome stopping before Document (50030) to read Omnibox safely."""
+        walker = uia.ControlViewWalker  # type: ignore[attr-defined]
+        stack: list[object] = [root]
+        visited = 0
+        while stack and visited < 512:
+            el = stack.pop()
+            visited += 1
+            try:
+                ctrl_type = int(el.CachedControlType)  # type: ignore[attr-defined]
+                if ctrl_type == UIA_CONTROL_TYPE_DOCUMENT:
+                    continue  # Never descend into untrusted webpage Document(50030)
+                if ctrl_type == 50004:  # Edit control in browser chrome
+                    name = str(el.CachedName or "").lower()  # type: ignore[attr-defined]
+                    auto_id = str(el.CachedAutomationId or "").lower()  # type: ignore[attr-defined]
+                    if "address" in name or "url" in auto_id:
+                        pat = el.GetCurrentPattern(UIA_VALUE_PATTERN_ID)  # type: ignore[attr-defined]
+                        val_pat = pat.QueryInterface(
+                            uia_mod.IUIAutomationValuePattern  # type: ignore[attr-defined]
+                        )
+                        val = str(val_pat.CurrentValue or "").strip()
+                        if val:
+                            return val
+                child = walker.GetFirstChildElementBuildCache(el, cache_req)
+                while child is not None:
+                    stack.append(child)
+                    child = walker.GetNextSiblingElementBuildCache(child, cache_req)
+            except Exception:  # noqa: BLE001
+                visited += 1
+        return None
+
     def _collect_on_mta(
         self, uia: object, uia_mod: object, cache_req: object, target: UiaScopeTarget
     ) -> RawUiaSnapshot:
@@ -697,73 +737,71 @@ class Win32ComMtaUiaBackend:
             focused_pw = None
             focus_observed = False
 
-        walker = uia.ControlViewWalker  # type: ignore[attr-defined]
         elements: list[RawUiaElement] = []
-        stack: list[tuple[object, bool]] = [(root, False)]
-        idx = 0
+        if target.is_browser:
+            addr_val = self._find_browser_chrome_address(uia, uia_mod, cache_req, root)
+            if addr_val is not None:
+                elements.append(
+                    RawUiaElement(
+                        element_key=f"hwnd-{target.hwnd}-omnibox",
+                        role="Edit",
+                        control_type_id=50004,
+                        name="Address and search bar",
+                        automation_id="omnibox",
+                        help_text="",
+                        rect_phys=RectPhys(0, 0, 1, 1),
+                        process_id=target.pid,
+                        has_keyboard_focus=False,
+                        is_enabled=True,
+                        is_offscreen=False,
+                        is_password=False,
+                        supports_invoke=False,
+                        supports_set_value=False,
+                        is_scrollable=False,
+                        in_document=False,
+                        is_address_bar=True,
+                        address_value=addr_val,
+                    )
+                )
+
+        true_cond = uia.CreateTrueCondition()  # type: ignore[attr-defined]
+        found = root.FindAllBuildCache(4, true_cond, cache_req)  # TreeScope_Subtree
+        length = min(int(found.Length), 2048) if found is not None else 0
         skipped_stale = 0
-        while stack and idx < 2048:
-            el, inside_doc = stack.pop()
+        for idx in range(length):
             try:
-                ctrl_type = int(el.CachedControlType)  # type: ignore[attr-defined]
-                next_in_doc = inside_doc or (ctrl_type == UIA_CONTROL_TYPE_DOCUMENT)
-                rect = el.CachedBoundingRectangle  # type: ignore[attr-defined]
+                el = found.GetElement(idx)
+                ctrl_type = int(el.CachedControlType)
+                rect = el.CachedBoundingRectangle
                 left, top, right, bottom = (
                     int(rect.left),
                     int(rect.top),
                     int(rect.right),
                     int(rect.bottom),
                 )
-                name = str(el.CachedName or "")  # type: ignore[attr-defined]
-                auto_id = str(el.CachedAutomationId or "")  # type: ignore[attr-defined]
-                help_text = str(el.CachedHelpText or "")  # type: ignore[attr-defined]
-                is_addr = (
-                    target.is_browser
-                    and not next_in_doc
-                    and ctrl_type == 50004
-                    and ("address" in name.lower() or "url" in auto_id.lower())
-                )
-                addr_val: str | None = None
-                if is_addr:
-                    try:
-                        pat = el.GetCurrentPattern(UIA_VALUE_PATTERN_ID)  # type: ignore[attr-defined]
-                        val_pat = pat.QueryInterface(
-                            uia_mod.IUIAutomationValuePattern  # type: ignore[attr-defined]
-                        )
-                        addr_val = str(val_pat.CurrentValue or "")
-                    except Exception:  # noqa: BLE001
-                        addr_val = None
                 elements.append(
                     RawUiaElement(
                         element_key=f"hwnd-{target.hwnd}-idx-{idx}",
                         role=str(ctrl_type),
                         control_type_id=ctrl_type,
-                        name=name,
-                        automation_id=auto_id,
-                        help_text=help_text,
+                        name=str(el.CachedName or ""),
+                        automation_id=str(el.CachedAutomationId or ""),
+                        help_text=str(el.CachedHelpText or ""),
                         rect_phys=RectPhys(left, top, right, bottom),
-                        process_id=int(el.CachedProcessId),  # type: ignore[attr-defined]
-                        has_keyboard_focus=bool(el.CachedHasKeyboardFocus),  # type: ignore[attr-defined]
-                        is_enabled=bool(el.CachedIsEnabled),  # type: ignore[attr-defined]
-                        is_offscreen=bool(el.CachedIsOffscreen),  # type: ignore[attr-defined]
-                        is_password=bool(el.CachedIsPassword),  # type: ignore[attr-defined]
-                        supports_invoke=bool(el.GetCachedPropertyValue(30031)),  # type: ignore[attr-defined]
-                        supports_set_value=bool(el.GetCachedPropertyValue(30043)),  # type: ignore[attr-defined]
-                        is_scrollable=bool(el.GetCachedPropertyValue(30034)),  # type: ignore[attr-defined]
-                        in_document=next_in_doc,
-                        is_address_bar=is_addr,
-                        address_value=addr_val,
+                        process_id=int(el.CachedProcessId),
+                        has_keyboard_focus=bool(el.CachedHasKeyboardFocus),
+                        is_enabled=bool(el.CachedIsEnabled),
+                        is_offscreen=bool(el.CachedIsOffscreen),
+                        is_password=bool(el.CachedIsPassword),
+                        supports_invoke=bool(el.GetCachedPropertyValue(30031)),
+                        supports_set_value=bool(el.GetCachedPropertyValue(30043)),
+                        is_scrollable=bool(el.GetCachedPropertyValue(30034)),
+                        in_document=(ctrl_type == UIA_CONTROL_TYPE_DOCUMENT),
+                        is_address_bar=False,
+                        address_value=None,
                     )
                 )
-                idx += 1
-                child = walker.GetFirstChildElementBuildCache(el, cache_req)
-                children: list[object] = []
-                while child is not None:
-                    children.append(child)
-                    child = walker.GetNextSiblingElementBuildCache(child, cache_req)
-                for c in reversed(children):
-                    stack.append((c, next_in_doc))
-            except (OSError, AttributeError, ValueError, RuntimeError):
+            except Exception:  # noqa: BLE001
                 skipped_stale += 1
         _ = skipped_stale
         with self._lock:
