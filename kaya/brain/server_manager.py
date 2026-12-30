@@ -23,9 +23,11 @@ DEFAULT_COOLDOWN_MS: int = 10_000
 DEFAULT_SAMPLE_MAX_AGE_MS: int = 5_000
 
 # Conservative default resource admission profiles (bytes).
+# AC 4B CUDA + BF16 mmproj measured on Windows 11 WDDM: WorkingSet ~3.32 GB,
+# PrivateMemorySize64 ~5.14 GB at -c 8192; 6.0 GB commit cap adds visual-prefill headroom.
 DEFAULT_AC_4B_PROFILE = Profile(
     ram=Demand(peak=3_400_000_000, reserve=512_000_000),
-    commit=Demand(peak=4_200_000_000, reserve=1_000_000_000),
+    commit=Demand(peak=6_000_000_000, reserve=1_000_000_000),
     gpu=Demand(peak=4_100_000_000, reserve=512_000_000),
     gpu_owner="llama-server",
 )

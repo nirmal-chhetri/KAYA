@@ -18,7 +18,10 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from kaya.brain.prompt_builder import ImageAttachmentSpec
 
 from kaya.core.coords import (
     LetterboxTransform,
@@ -418,6 +421,17 @@ class OwnedFramePool:
                 thumb_160x90_hash=best_lease.thumb_160x90_hash,
             )
 
+    def get_lease(self, lease_id: str) -> FrameLease | None:
+        """Return metadata for an active, unrevoked frame lease, or None."""
+        with self._lock:
+            slot_idx = self._leases.get(lease_id)
+            if slot_idx is None:
+                return None
+            slot = self._slots[slot_idx]
+            if slot.revoked or slot.lease is None or slot.refcount <= 0:
+                return None
+            return slot.lease
+
     def read_leased_bytes(self, lease_id: str) -> bytes:
         """Return a snapshot copy of BGRA bytes for an active, unrevoked lease."""
         with self._lock:
@@ -773,3 +787,88 @@ class Win32WgcBackend:
             if remaining <= 0.0:
                 return False
             self._closed_evt.wait(timeout=min(0.02, remaining))
+
+
+def encode_bgra_to_jpeg_data_uri(
+    bgra_bytes: bytes,
+    width: int,
+    height: int,
+    *,
+    max_width: int = TARGET_VISION_WIDTH,
+    max_height: int = TARGET_VISION_HEIGHT,
+    quality: int = 85,
+) -> tuple[str, int, int]:
+    """Encode tight BGRA8 bytes into an in-memory JPEG data URI (zero disk writes).
+
+    Lazily imports numpy and opencv-python-headless so win32_vision stays importable
+    under `python -B -S`.
+    """
+    import base64
+
+    import cv2
+    import numpy as np
+
+    if width <= 0 or height <= 0:
+        raise ValueError("image dimensions must be positive")
+    arr = np.frombuffer(bgra_bytes, dtype=np.uint8).reshape((height, width, 4))
+    bgr = arr[:, :, :3]
+    out_w, out_h = width, height
+    if width > max_width or height > max_height:
+        scale = min(max_width / width, max_height / height)
+        out_w = max(1, min(max_width, round(width * scale)))
+        out_h = max(1, min(max_height, round(height * scale)))
+        encoded_img = cv2.resize(bgr, (out_w, out_h), interpolation=cv2.INTER_AREA)
+    else:
+        encoded_img = bgr
+    ok, enc = cv2.imencode(".jpg", encoded_img, [int(cv2.IMWRITE_JPEG_QUALITY), int(quality)])
+    if not ok:
+        raise RuntimeError("cv2.imencode('.jpg', ...) failed")
+    b64 = base64.b64encode(enc.tobytes()).decode("ascii")
+    return (f"data:image/jpeg;base64,{b64}", out_w, out_h)
+
+
+class VisionFrameImageProvider:
+    """Adapter turning pinned OwnedFramePool leases into JPEG data-URI prompt attachments."""
+
+    def __init__(self, vision_manager: VisionSessionManager, *, quality: int = 85) -> None:
+        self._vision = vision_manager
+        self._quality = quality
+
+    def encode_full_frame(self, lease_id: str) -> ImageAttachmentSpec | None:
+        from kaya.brain.prompt_builder import ImageAttachmentSpec
+
+        lease = self._vision.pool.get_lease(lease_id)
+        if lease is None:
+            return None
+        try:
+            raw = self._vision.pool.read_leased_bytes(lease_id)
+        except KeyError:
+            return None
+        uri, out_w, out_h = encode_bgra_to_jpeg_data_uri(
+            raw, lease.width, lease.height, quality=self._quality
+        )
+        return ImageAttachmentSpec(width=out_w, height=out_h, data_uri=uri)
+
+    def encode_zoom_crop(
+        self, lease_id: str, *, x_phys: int, y_phys: int
+    ) -> ImageAttachmentSpec | None:
+        from kaya.brain.prompt_builder import ImageAttachmentSpec
+
+        try:
+            crop = self._vision.pool.extract_zoom_crop(
+                lease_id, x_phys=x_phys, y_phys=y_phys
+            )
+        except KeyError:
+            return None
+        uri, out_w, out_h = encode_bgra_to_jpeg_data_uri(
+            crop.bgra_bytes,
+            crop.width,
+            crop.height,
+            max_width=crop.width,
+            max_height=crop.height,
+            quality=self._quality,
+        )
+        return ImageAttachmentSpec(width=out_w, height=out_h, data_uri=uri)
+
+    def release_lease(self, lease_id: str) -> None:
+        self._vision.pool.release_lease(lease_id)

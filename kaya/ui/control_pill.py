@@ -444,19 +444,26 @@ def create_tray_controller(
 ) -> object:
     """Create a Windows System Tray icon with 1-click STOP and Quit actions (lazy PySide6)."""
     from PySide6.QtGui import QAction
-    from PySide6.QtWidgets import QMenu, QStyle, QSystemTrayIcon, QWidget
+    from PySide6.QtWidgets import QApplication, QMenu, QStyle, QSystemTrayIcon
 
-    parent = QWidget()
-    tray = QSystemTrayIcon(parent)
-    tray.setIcon(parent.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon))
-    tray.setToolTip("KAYA (Read-Only Guide — Idle)")
-    menu = QMenu(parent)
-    stop_action = QAction("Emergency STOP", menu)
-    stop_action.triggered.connect(controller.on_stop_clicked)
-    menu.addAction(stop_action)
-    if callable(on_quit):
-        quit_action = QAction("Quit KAYA", menu)
-        quit_action.triggered.connect(on_quit)
-        menu.addAction(quit_action)
-    tray.setContextMenu(menu)
-    return tray
+    class _KayaSystemTrayIcon(QSystemTrayIcon):
+        def __init__(self) -> None:
+            super().__init__()
+            app = QApplication.instance()
+            style = getattr(app, "style", None)
+            if callable(style):
+                st = style()
+                if st is not None:
+                    self.setIcon(st.standardIcon(QStyle.StandardPixmap.SP_ComputerIcon))
+            self.setToolTip("KAYA (Read-Only Guide — Idle)")
+            self._menu = QMenu()
+            stop_action = QAction("Emergency STOP", self._menu)
+            stop_action.triggered.connect(controller.on_stop_clicked)
+            self._menu.addAction(stop_action)
+            if callable(on_quit):
+                quit_action = QAction("Quit KAYA", self._menu)
+                quit_action.triggered.connect(on_quit)
+                self._menu.addAction(quit_action)
+            self.setContextMenu(self._menu)
+
+    return _KayaSystemTrayIcon()

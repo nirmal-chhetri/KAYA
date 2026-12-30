@@ -29,3 +29,37 @@ class MainEntryTests(unittest.TestCase):
             # Missing artifacts under empty tempdir must fail closed (non-zero)
             rc = main(["--check-manifest", "--artifact-root", tmp])
             self.assertNotEqual(rc, 0)
+
+    def test_guide_cli_args_and_fail_closed_on_missing_manifest(self) -> None:
+        from kaya.__main__ import _build_parser
+
+        args = _build_parser().parse_args(
+            [
+                "--guide",
+                "--profile",
+                "cuda",
+                "--goal",
+                "Highlight Dark Mode",
+                "--target-title",
+                "KAYA Consenting Settings Fixture",
+                "--need-image",
+            ]
+        )
+        self.assertTrue(args.guide)
+        self.assertEqual(args.profile, "cuda")
+        self.assertEqual(args.goal, "Highlight Dark Mode")
+        self.assertEqual(args.target_title, "KAYA Consenting Settings Fixture")
+        self.assertTrue(args.need_image)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # --guide MUST fail closed when manifest artifacts are missing
+            rc = main(
+                [
+                    "--guide",
+                    "--artifact-root",
+                    tmp,
+                    "--goal",
+                    "Highlight Dark Mode",
+                ]
+            )
+            self.assertNotEqual(rc, 0)
