@@ -153,7 +153,15 @@ class OverlayController:
             try:
                 label = validate_guide_mark_label(raw_label)
             except ValueError:
-                label = ""
+                self._state = OverlayRenderState(
+                    visible=False,
+                    slices=(),
+                    label="",
+                    target_ref=None,
+                    style=self._style,
+                    affinity_verified=self._state.affinity_verified,
+                )
+                return self._state
 
         self._state = OverlayRenderState(
             visible=True,

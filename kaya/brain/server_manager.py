@@ -107,8 +107,17 @@ def build_llama_server_args(
         raise ValueError("cpu_threads must be a positive int")
 
     validate_loopback_endpoint(settings.loopback_host, port, api_key)
+    manifest_paths = {entry.path.casefold() for entry in manifest.artifacts}
 
     if profile is ModelProfileKind.AC_4B_CUDA:
+        required = (
+            "bin/cuda/llama-server.exe",
+            "weights/Qwen3.5-4B-Q4_K_M.gguf",
+            "weights/mmproj-Qwen3.5-4B-BF16.gguf",
+        )
+        missing = [p for p in required if p.casefold() not in manifest_paths]
+        if missing:
+            raise ValueError(f"manifest missing required AC_4B_CUDA artifacts: {missing}")
         exe = settings.cuda_server_exe
         model_path = settings.weights_dir / "Qwen3.5-4B-Q4_K_M.gguf"
         mmproj_path = settings.weights_dir / "mmproj-Qwen3.5-4B-BF16.gguf"
@@ -151,6 +160,13 @@ def build_llama_server_args(
         )
 
     # BATTERY_0_8B_CPU: strictly isolated bin/cpu/ without projector or CUDA libraries.
+    required_cpu = (
+        "bin/cpu/llama-server.exe",
+        "weights/Qwen3.5-0.8B-Q4_K_M.gguf",
+    )
+    missing_cpu = [p for p in required_cpu if p.casefold() not in manifest_paths]
+    if missing_cpu:
+        raise ValueError(f"manifest missing required BATTERY_0_8B_CPU artifacts: {missing_cpu}")
     exe = settings.cpu_server_exe
     model_path = settings.weights_dir / "Qwen3.5-0.8B-Q4_K_M.gguf"
     args = (

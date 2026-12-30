@@ -12,7 +12,7 @@ import ipaddress
 import json
 import pathlib
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 from urllib.parse import urlsplit
@@ -70,12 +70,27 @@ class _RawHttpReply:
     headers: Mapping[str, str]
 
 
+def read_bounded_chunks(chunks: Iterable[bytes], *, max_bytes: int) -> bytes:
+    """Assemble streamed response chunks up to max_bytes, aborting immediately on overflow."""
+    if type(max_bytes) is not int or max_bytes <= 0:
+        raise ValueError("max_bytes must be a positive int")
+    buf = bytearray()
+    for chunk in chunks:
+        if len(buf) + len(chunk) > max_bytes:
+            raise InferenceProtocolError(
+                f"streamed response exceeded max_response_bytes ({max_bytes})"
+            )
+        buf.extend(chunk)
+    return bytes(buf)
+
+
 class _HttpxSessionAdapter:
     """Lazy httpx.Client wrapper configured with trust_env=False and follow_redirects=False."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, max_response_bytes: int = MAX_RESPONSE_BYTES) -> None:
         import httpx
 
+        self._max_response_bytes = max_response_bytes
         self._client = httpx.Client(
             trust_env=False,
             follow_redirects=False,
@@ -91,18 +106,19 @@ class _HttpxSessionAdapter:
         content: bytes | None = None,
         timeout: float = 10.0,
     ) -> _HttpResponseProto:
-        resp = self._client.request(
+        with self._client.stream(
             method,
             url,
             headers=dict(headers),
             content=content,
             timeout=timeout,
-        )
-        return _RawHttpReply(
-            status_code=int(resp.status_code),
-            body=bytes(resp.content),
-            headers=dict(resp.headers),
-        )
+        ) as resp:
+            status = int(resp.status_code)
+            resp_headers = dict(resp.headers)
+            body = read_bounded_chunks(
+                resp.iter_bytes(), max_bytes=self._max_response_bytes
+            )
+            return _RawHttpReply(status_code=status, body=body, headers=resp_headers)
 
     def close(self) -> None:
         self._client.close()
@@ -130,7 +146,9 @@ class HttpxLoopbackTransport:
 
     def _get_session(self) -> HttpSessionProtocol:
         if self._session is None:
-            self._session = _HttpxSessionAdapter()
+            self._session = _HttpxSessionAdapter(
+                max_response_bytes=self._max_response_bytes
+            )
         return self._session
 
     def _validate_request(self, path: str, headers: Mapping[str, str]) -> str:

@@ -111,6 +111,19 @@ class GuideOverlayTests(unittest.TestCase):
         neg_lparam = ((0xFFE7 & 0xFFFF) << 16) | (0xFF9C & 0xFFFF)
         self.assertEqual(ctrl.decode_hit_test(neg_lparam), (-100, -25))
 
+        # Minor 2: Invalid highlight_label (contains '|') fails closed (visible=False)
+        bad_label_view = HudViewModel(
+            mode=ExecutionMode.GUIDE,
+            state=RuntimeState.GUIDE_WAIT_CLICK,
+            message="Bad",
+            highlight_rect_phys=RectPhys(10, 10, 100, 50),
+            highlight_label="Dark Mode | evil",
+            target_ref="#1",
+        )
+        rejected = ctrl.apply_hud_view(bad_label_view, monitors=monitors)
+        self.assertFalse(rejected.visible)
+        self.assertEqual(rejected.slices, ())
+
     def test_display_affinity_verification_and_dpi_change_invalidation(self) -> None:
         bad_verifier = _FakeAffinityVerifier(ok=False)
         ctrl = OverlayController(affinity_verifier=bad_verifier)

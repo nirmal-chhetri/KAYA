@@ -296,6 +296,32 @@ class ServerManagerTests(unittest.TestCase):
                 cache_type_v="q8_0",
             )
 
+        # Minor 1: Missing required artifact in manifest fails closed
+        from kaya.config import ArtifactEntry, BinaryManifest
+
+        incomplete_manifest = BinaryManifest(
+            schema_version=1,
+            artifact_root=manifest.artifact_root,
+            llama_cpp_build=manifest.llama_cpp_build,
+            cpu_dir_cuda_dll_count=0,
+            cpu_dir_cuda_dlls=(),
+            artifacts=(
+                ArtifactEntry(
+                    path="bin/cpu/llama-server.exe",
+                    expected_bytes=1024,
+                    expected_sha256="a" * 64,
+                ),
+            ),
+        )
+        with self.assertRaises(ValueError):
+            build_llama_server_args(
+                settings=settings,
+                manifest=incomplete_manifest,
+                profile=ModelProfileKind.BATTERY_0_8B_CPU,
+                port=8082,
+                api_key="sess-key-2",
+            )
+
     def test_power_selection_downgrade_stops_before_launch_and_unknown_uses_cpu(self) -> None:
         manifest = load_binary_manifest()
         settings = KayaSettings.from_manifest(manifest)

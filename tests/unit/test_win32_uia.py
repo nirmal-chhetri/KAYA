@@ -291,6 +291,14 @@ class Win32UiaWorkerTests(unittest.TestCase):
         self.assertEqual(res_auto.protection, "RESTRICTED")
         self.assertTrue(res_auto.has_auth_or_password_screen)
 
+    def test_win32_com_mta_backend_exposes_persistent_worker_lifecycle(self) -> None:
+        from kaya.perception.win32_uia import Win32ComMtaUiaBackend
+
+        backend = Win32ComMtaUiaBackend()
+        self.assertFalse(backend.is_started)
+        backend.close()
+        self.assertFalse(backend.is_started)
+
     def test_single_slot_timeout_quarantines_stuck_worker_and_discards_late_result(self) -> None:
         release_evt = threading.Event()
         backend = _FakeUiaBackend(

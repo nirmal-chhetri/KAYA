@@ -162,6 +162,12 @@ class InferenceAdapterTests(unittest.TestCase):
                 headers={"Authorization": "Bearer tok-123", "Host": "127.0.0.1:8081"},
                 timeout_s=5.0,
             )
+        # Minor 4: Streaming byte-cap helper aborts before buffering unbounded chunks
+        from kaya.inference_adapter import read_bounded_chunks
+
+        self.assertEqual(read_bounded_chunks([b"ab", b"cd"], max_bytes=4), b"abcd")
+        with self.assertRaises(InferenceProtocolError):
+            read_bounded_chunks([b"1234", b"5678"], max_bytes=6)
         transport.close()
         self.assertTrue(session.closed)
 
@@ -174,6 +180,12 @@ class InferenceAdapterTests(unittest.TestCase):
             cpu_exe.write_bytes(payload)
             digest = hashlib.sha256(payload).hexdigest()
 
+            weight = root / "weights" / "Qwen3.5-0.8B-Q4_K_M.gguf"
+            weight.parent.mkdir(parents=True)
+            w_payload = b"fake-0.8b-weights"
+            weight.write_bytes(w_payload)
+            w_digest = hashlib.sha256(w_payload).hexdigest()
+
             manifest = BinaryManifest(
                 schema_version=1,
                 artifact_root=str(root),
@@ -185,6 +197,11 @@ class InferenceAdapterTests(unittest.TestCase):
                         path="bin/cpu/llama-server.exe",
                         expected_bytes=len(payload),
                         expected_sha256=digest,
+                    ),
+                    ArtifactEntry(
+                        path="weights/Qwen3.5-0.8B-Q4_K_M.gguf",
+                        expected_bytes=len(w_payload),
+                        expected_sha256=w_digest,
                     ),
                 ),
             )

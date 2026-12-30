@@ -15,6 +15,7 @@ Implements docs/11 Subsystem 3.2:
 
 from __future__ import annotations
 
+import queue
 import re
 import sys
 import threading
@@ -568,13 +569,17 @@ class UiaWorker:
         with self._lock:
             self._state = UiaWorkerState.STOPPED
             self._invalidate_unlocked()
+        close_fn = getattr(self._backend, "close", None)
+        if callable(close_fn):
+            close_fn()
 
 
 class Win32ComMtaUiaBackend:
-    """Concrete Windows COM MTA IUIAutomation2 backend (lazy comtypes initialization).
+    """Concrete Windows COM MTA IUIAutomation2 backend on a persistent T2 MTA thread.
 
-    Balances every successful CoInitializeEx(COINIT_MULTITHREADED) including S_FALSE
-    with CoUninitialize() on the same thread, and fails setup on RPC_E_CHANGED_MODE.
+    Initializes COM MTA (CoInitializeEx(COINIT_MULTITHREADED)) once on T2, balances
+    it (including S_FALSE) with CoUninitialize() on close(), and fails setup on
+    RPC_E_CHANGED_MODE.
     """
 
     def __init__(
@@ -591,11 +596,35 @@ class Win32ComMtaUiaBackend:
         self._tx_timeout_ms = transaction_timeout_ms
         self._lock = threading.Lock()
         self._cached_source: str | None = None
+        self._thread: threading.Thread | None = None
+        self._req_queue: queue.Queue[
+            tuple[UiaScopeTarget, int, threading.Event, list[RawUiaSnapshot], list[BaseException]]
+            | None
+        ] = queue.Queue()
+        self._init_done = threading.Event()
+        self._init_error: BaseException | None = None
 
-    def collect(self, target: UiaScopeTarget, *, generation: int) -> RawUiaSnapshot:
-        _ = generation
+    @property
+    def is_started(self) -> bool:
+        with self._lock:
+            return self._thread is not None and self._thread.is_alive()
+
+    def _ensure_started(self) -> None:
         if sys.platform != "win32":
             raise RuntimeError("Win32ComMtaUiaBackend requires Windows")
+        with self._lock:
+            if self._thread is not None and self._thread.is_alive():
+                return
+            self._init_done.clear()
+            self._init_error = None
+            t = threading.Thread(target=self._mta_loop, name="kaya-t2-com-mta", daemon=True)
+            self._thread = t
+            t.start()
+        self._init_done.wait(timeout=5.0)
+        if self._init_error is not None:
+            raise self._init_error
+
+    def _mta_loop(self) -> None:
         import ctypes
 
         ole32 = ctypes.WinDLL("ole32", use_last_error=True)
@@ -606,9 +635,15 @@ class Win32ComMtaUiaBackend:
 
         hr = int(ole32.CoInitializeEx(None, _COINIT_MULTITHREADED))
         if hr == _RPC_E_CHANGED_MODE:
-            raise RuntimeError("COM thread apartment mismatch (RPC_E_CHANGED_MODE)")
+            self._init_error = RuntimeError("COM thread apartment mismatch (RPC_E_CHANGED_MODE)")
+            self._init_done.set()
+            return
         if hr not in (_S_OK, _S_FALSE):
-            raise OSError(f"CoInitializeEx(COINIT_MULTITHREADED) failed: 0x{hr & 0xFFFFFFFF:08x}")
+            self._init_error = OSError(
+                f"CoInitializeEx(COINIT_MULTITHREADED) failed: 0x{hr & 0xFFFFFFFF:08x}"
+            )
+            self._init_done.set()
+            return
 
         try:
             import comtypes.client
@@ -620,103 +655,135 @@ class Win32ComMtaUiaBackend:
             )
             uia.ConnectionTimeout = self._conn_timeout_ms
             uia.TransactionTimeout = self._tx_timeout_ms
-
             cache_req = uia.CreateCacheRequest()
             for prop_id in UIA_BASE_PROPERTY_IDS:
                 cache_req.AddProperty(prop_id)
             cache_req.TreeScope = 4  # TreeScope_Subtree
+            self._init_done.set()
 
-            root = uia.ElementFromHandleBuildCache(target.hwnd, cache_req)
-            if root is None:
-                return RawUiaSnapshot(elements=(), focus_observed=False)
-
-            focused_pw: bool | None = None
-            focus_observed = False
-            try:
-                focused_el = uia.GetFocusedElementBuildCache(cache_req)
-                if focused_el is not None:
-                    focused_pw = bool(focused_el.CachedIsPassword)
-                    focus_observed = True
-            except Exception:  # noqa: BLE001
-                focused_pw = None
-                focus_observed = False
-
-            walker = uia.ControlViewWalker
-            elements: list[RawUiaElement] = []
-            stack: list[tuple[object, bool]] = [(root, False)]
-            idx = 0
-            skipped_stale = 0
-            while stack and idx < 2048:
-                el, inside_doc = stack.pop()
+            while True:
+                item = self._req_queue.get()
+                if item is None:
+                    break
+                target, _gen, done_evt, res_holder, err_holder = item
                 try:
-                    ctrl_type = int(el.CachedControlType)  # type: ignore[attr-defined]
-                    next_in_doc = inside_doc or (ctrl_type == UIA_CONTROL_TYPE_DOCUMENT)
-                    rect = el.CachedBoundingRectangle  # type: ignore[attr-defined]
-                    left, top, right, bottom = (
-                        int(rect.left),
-                        int(rect.top),
-                        int(rect.right),
-                        int(rect.bottom),
-                    )
-                    name = str(el.CachedName or "")  # type: ignore[attr-defined]
-                    auto_id = str(el.CachedAutomationId or "")  # type: ignore[attr-defined]
-                    help_text = str(el.CachedHelpText or "")  # type: ignore[attr-defined]
-                    is_addr = (
-                        target.is_browser
-                        and not next_in_doc
-                        and ctrl_type == 50004  # Edit outside Document(50030)
-                        and ("address" in name.lower() or "url" in auto_id.lower())
-                    )
-                    addr_val: str | None = None
-                    if is_addr:
-                        try:
-                            pat = el.GetCurrentPattern(UIA_VALUE_PATTERN_ID)  # type: ignore[attr-defined]
-                            val_pat = pat.QueryInterface(uia_mod.IUIAutomationValuePattern)
-                            addr_val = str(val_pat.CurrentValue or "")
-                        except Exception:  # noqa: BLE001
-                            addr_val = None
-                    elements.append(
-                        RawUiaElement(
-                            element_key=f"hwnd-{target.hwnd}-idx-{idx}",
-                            role=str(ctrl_type),
-                            control_type_id=ctrl_type,
-                            name=name,
-                            automation_id=auto_id,
-                            help_text=help_text,
-                            rect_phys=RectPhys(left, top, right, bottom),
-                            process_id=int(el.CachedProcessId),  # type: ignore[attr-defined]
-                            has_keyboard_focus=bool(el.CachedHasKeyboardFocus),  # type: ignore[attr-defined]
-                            is_enabled=bool(el.CachedIsEnabled),  # type: ignore[attr-defined]
-                            is_offscreen=bool(el.CachedIsOffscreen),  # type: ignore[attr-defined]
-                            is_password=bool(el.CachedIsPassword),  # type: ignore[attr-defined]
-                            supports_invoke=bool(el.GetCachedPropertyValue(30031)),  # type: ignore[attr-defined]
-                            supports_set_value=bool(el.GetCachedPropertyValue(30043)),  # type: ignore[attr-defined]
-                            is_scrollable=bool(el.GetCachedPropertyValue(30034)),  # type: ignore[attr-defined]
-                            in_document=next_in_doc,
-                            is_address_bar=is_addr,
-                            address_value=addr_val,
-                        )
-                    )
-                    idx += 1
-                    child = walker.GetFirstChildElementBuildCache(el, cache_req)
-                    children: list[object] = []
-                    while child is not None:
-                        children.append(child)
-                        child = walker.GetNextSiblingElementBuildCache(child, cache_req)
-                    for c in reversed(children):
-                        stack.append((c, next_in_doc))
-                except (OSError, AttributeError, ValueError, RuntimeError):
-                    skipped_stale += 1
-            _ = skipped_stale
-            with self._lock:
-                self._cached_source = target.source_id
-            return RawUiaSnapshot(
-                elements=tuple(elements),
-                focused_is_password=focused_pw,
-                focus_observed=focus_observed,
-            )
+                    snap = self._collect_on_mta(uia, uia_mod, cache_req, target)
+                    res_holder.append(snap)
+                except BaseException as exc:  # noqa: BLE001
+                    err_holder.append(exc)
+                finally:
+                    done_evt.set()
+        except BaseException as exc:  # noqa: BLE001
+            self._init_error = exc
+            self._init_done.set()
         finally:
             ole32.CoUninitialize()
+
+    def _collect_on_mta(
+        self, uia: object, uia_mod: object, cache_req: object, target: UiaScopeTarget
+    ) -> RawUiaSnapshot:
+        root = uia.ElementFromHandleBuildCache(target.hwnd, cache_req)  # type: ignore[attr-defined]
+        if root is None:
+            return RawUiaSnapshot(elements=(), focus_observed=False)
+
+        focused_pw: bool | None = None
+        focus_observed = False
+        try:
+            focused_el = uia.GetFocusedElementBuildCache(cache_req)  # type: ignore[attr-defined]
+            if focused_el is not None:
+                focused_pw = bool(focused_el.CachedIsPassword)
+                focus_observed = True
+        except Exception:  # noqa: BLE001
+            focused_pw = None
+            focus_observed = False
+
+        walker = uia.ControlViewWalker  # type: ignore[attr-defined]
+        elements: list[RawUiaElement] = []
+        stack: list[tuple[object, bool]] = [(root, False)]
+        idx = 0
+        skipped_stale = 0
+        while stack and idx < 2048:
+            el, inside_doc = stack.pop()
+            try:
+                ctrl_type = int(el.CachedControlType)  # type: ignore[attr-defined]
+                next_in_doc = inside_doc or (ctrl_type == UIA_CONTROL_TYPE_DOCUMENT)
+                rect = el.CachedBoundingRectangle  # type: ignore[attr-defined]
+                left, top, right, bottom = (
+                    int(rect.left),
+                    int(rect.top),
+                    int(rect.right),
+                    int(rect.bottom),
+                )
+                name = str(el.CachedName or "")  # type: ignore[attr-defined]
+                auto_id = str(el.CachedAutomationId or "")  # type: ignore[attr-defined]
+                help_text = str(el.CachedHelpText or "")  # type: ignore[attr-defined]
+                is_addr = (
+                    target.is_browser
+                    and not next_in_doc
+                    and ctrl_type == 50004
+                    and ("address" in name.lower() or "url" in auto_id.lower())
+                )
+                addr_val: str | None = None
+                if is_addr:
+                    try:
+                        pat = el.GetCurrentPattern(UIA_VALUE_PATTERN_ID)  # type: ignore[attr-defined]
+                        val_pat = pat.QueryInterface(
+                            uia_mod.IUIAutomationValuePattern  # type: ignore[attr-defined]
+                        )
+                        addr_val = str(val_pat.CurrentValue or "")
+                    except Exception:  # noqa: BLE001
+                        addr_val = None
+                elements.append(
+                    RawUiaElement(
+                        element_key=f"hwnd-{target.hwnd}-idx-{idx}",
+                        role=str(ctrl_type),
+                        control_type_id=ctrl_type,
+                        name=name,
+                        automation_id=auto_id,
+                        help_text=help_text,
+                        rect_phys=RectPhys(left, top, right, bottom),
+                        process_id=int(el.CachedProcessId),  # type: ignore[attr-defined]
+                        has_keyboard_focus=bool(el.CachedHasKeyboardFocus),  # type: ignore[attr-defined]
+                        is_enabled=bool(el.CachedIsEnabled),  # type: ignore[attr-defined]
+                        is_offscreen=bool(el.CachedIsOffscreen),  # type: ignore[attr-defined]
+                        is_password=bool(el.CachedIsPassword),  # type: ignore[attr-defined]
+                        supports_invoke=bool(el.GetCachedPropertyValue(30031)),  # type: ignore[attr-defined]
+                        supports_set_value=bool(el.GetCachedPropertyValue(30043)),  # type: ignore[attr-defined]
+                        is_scrollable=bool(el.GetCachedPropertyValue(30034)),  # type: ignore[attr-defined]
+                        in_document=next_in_doc,
+                        is_address_bar=is_addr,
+                        address_value=addr_val,
+                    )
+                )
+                idx += 1
+                child = walker.GetFirstChildElementBuildCache(el, cache_req)
+                children: list[object] = []
+                while child is not None:
+                    children.append(child)
+                    child = walker.GetNextSiblingElementBuildCache(child, cache_req)
+                for c in reversed(children):
+                    stack.append((c, next_in_doc))
+            except (OSError, AttributeError, ValueError, RuntimeError):
+                skipped_stale += 1
+        _ = skipped_stale
+        with self._lock:
+            self._cached_source = target.source_id
+        return RawUiaSnapshot(
+            elements=tuple(elements),
+            focused_is_password=focused_pw,
+            focus_observed=focus_observed,
+        )
+
+    def collect(self, target: UiaScopeTarget, *, generation: int) -> RawUiaSnapshot:
+        self._ensure_started()
+        done_evt = threading.Event()
+        res_holder: list[RawUiaSnapshot] = []
+        err_holder: list[BaseException] = []
+        self._req_queue.put((target, generation, done_evt, res_holder, err_holder))
+        done_evt.wait()
+        if err_holder:
+            raise err_holder[0]
+        return res_holder[0]
 
     def verify_element(self, obs_id: str, ref: str, expected_source_id: str) -> bool:
         _ = (obs_id, ref)
@@ -726,3 +793,12 @@ class Win32ComMtaUiaBackend:
     def invalidate_cache(self) -> None:
         with self._lock:
             self._cached_source = None
+
+    def close(self) -> None:
+        with self._lock:
+            t = self._thread
+            self._thread = None
+            self._cached_source = None
+        if t is not None and t.is_alive():
+            self._req_queue.put(None)
+            t.join(timeout=2.0)
