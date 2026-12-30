@@ -8,8 +8,67 @@ from __future__ import annotations
 
 import sys
 from dataclasses import dataclass
+from enum import StrEnum
 
 from kaya.core.admission import Sample
+from kaya.core.schemas import RectPhys
+
+WDA_NONE: int = 0x00000000
+WDA_EXCLUDEFROMCAPTURE: int = 0x00000011
+DWMWA_EXTENDED_FRAME_BOUNDS: int = 9
+DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: int = -4
+
+
+class PowerSource(StrEnum):
+    """Host AC/battery power classification (unknown defaults conservative)."""
+
+    AC = "ac"
+    BATTERY = "battery"
+    UNKNOWN = "unknown"
+
+
+@dataclass(frozen=True, slots=True)
+class DpiAwarenessResult:
+    """Result of establishing per-monitor DPI awareness v2."""
+
+    ok: bool
+    per_monitor_v2: bool
+    reason: str
+
+    def __post_init__(self) -> None:
+        if type(self.ok) is not bool:
+            raise TypeError("ok must be a bool")
+        if type(self.per_monitor_v2) is not bool:
+            raise TypeError("per_monitor_v2 must be a bool")
+        if type(self.reason) is not str or not self.reason.strip():
+            raise ValueError("reason must be a non-empty str")
+        if self.ok and not self.per_monitor_v2:
+            raise ValueError("ok=True requires per_monitor_v2=True")
+
+
+def _sign_extend_16(bits: int) -> int:
+    masked = bits & 0xFFFF
+    return masked - 0x10000 if masked & 0x8000 else masked
+
+
+def decode_wm_nchittest_lparam(lparam: int) -> tuple[int, int]:
+    """Decode signed 16-bit (x, y) virtual-desktop screen coordinates from WM_NCHITTEST."""
+    if type(lparam) is not int:
+        raise TypeError(f"lparam must be an int (got {type(lparam).__name__})")
+    x = _sign_extend_16(lparam & 0xFFFF)
+    y = _sign_extend_16((lparam >> 16) & 0xFFFF)
+    return (x, y)
+
+
+def classify_power_status(ac_line_status: int | None) -> PowerSource:
+    """Classify Win32 SYSTEM_POWER_STATUS.ACLineStatus conservatively."""
+    if type(ac_line_status) is not int:
+        return PowerSource.UNKNOWN
+    if ac_line_status == 1:
+        return PowerSource.AC
+    if ac_line_status == 0:
+        return PowerSource.BATTERY
+    return PowerSource.UNKNOWN
 
 
 @dataclass(frozen=True, slots=True)
@@ -176,6 +235,115 @@ if sys.platform == "win32":
             page_size=page_size,
         )
 
+    class SYSTEM_POWER_STATUS(ctypes.Structure):
+        _fields_ = [
+            ("ACLineStatus", ctypes.c_ubyte),
+            ("BatteryFlag", ctypes.c_ubyte),
+            ("BatteryLifePercent", ctypes.c_ubyte),
+            ("SystemStatusFlag", ctypes.c_ubyte),
+            ("BatteryLifeTime", wintypes.DWORD),
+            ("BatteryFullLifeTime", wintypes.DWORD),
+        ]
+
+    _user32 = ctypes.WinDLL("user32", use_last_error=True)
+    _dwmapi = ctypes.WinDLL("dwmapi", use_last_error=True)
+
+    _kernel32.GetSystemPowerStatus.argtypes = [ctypes.POINTER(SYSTEM_POWER_STATUS)]
+    _kernel32.GetSystemPowerStatus.restype = wintypes.BOOL
+
+    _user32.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+    _user32.SetProcessDpiAwarenessContext.restype = wintypes.BOOL
+
+    _user32.GetThreadDpiAwarenessContext.argtypes = []
+    _user32.GetThreadDpiAwarenessContext.restype = ctypes.c_void_p
+
+    _user32.AreDpiAwarenessContextsEqual.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    _user32.AreDpiAwarenessContextsEqual.restype = wintypes.BOOL
+
+    _user32.SetWindowDisplayAffinity.argtypes = [wintypes.HWND, wintypes.DWORD]
+    _user32.SetWindowDisplayAffinity.restype = wintypes.BOOL
+
+    _user32.GetWindowDisplayAffinity.argtypes = [
+        wintypes.HWND,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    _user32.GetWindowDisplayAffinity.restype = wintypes.BOOL
+
+    _dwmapi.DwmGetWindowAttribute.argtypes = [
+        wintypes.HWND,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+    ]
+    _dwmapi.DwmGetWindowAttribute.restype = ctypes.c_long
+
+    def _is_valid_hwnd(hwnd: object) -> bool:
+        return type(hwnd) is int and hwnd > 0
+
+    def enable_per_monitor_dpi_v2() -> DpiAwarenessResult:
+        """Enable Per-Monitor DPI Awareness v2 before GUI/toolkit initialization."""
+        target = ctypes.c_void_p(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
+        if _user32.SetProcessDpiAwarenessContext(target):
+            return DpiAwarenessResult(ok=True, per_monitor_v2=True, reason="set_ok")
+        current = _user32.GetThreadDpiAwarenessContext()
+        if current and _user32.AreDpiAwarenessContextsEqual(current, target):
+            return DpiAwarenessResult(ok=True, per_monitor_v2=True, reason="already_pmv2")
+        err = ctypes.get_last_error()
+        return DpiAwarenessResult(
+            ok=False,
+            per_monitor_v2=False,
+            reason=f"dpi_v2_failed_err_{err}",
+        )
+
+    def sample_power_status() -> PowerSource:
+        """Read AC/battery power source conservatively; failures return UNKNOWN."""
+        status = SYSTEM_POWER_STATUS()
+        if not _kernel32.GetSystemPowerStatus(ctypes.byref(status)):
+            return PowerSource.UNKNOWN
+        return classify_power_status(int(status.ACLineStatus))
+
+    def query_window_dwm_bounds(hwnd: int) -> RectPhys | None:
+        """Read DWMWA_EXTENDED_FRAME_BOUNDS physical rect, or None on invalid/failed call."""
+        if not _is_valid_hwnd(hwnd):
+            return None
+        rect = wintypes.RECT()
+        hr = _dwmapi.DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            ctypes.byref(rect),
+            ctypes.sizeof(rect),
+        )
+        if hr != 0:
+            return None
+        if rect.right <= rect.left or rect.bottom <= rect.top:
+            return None
+        return RectPhys(
+            left=int(rect.left),
+            top=int(rect.top),
+            right=int(rect.right),
+            bottom=int(rect.bottom),
+        )
+
+    def query_window_display_affinity(hwnd: int) -> int | None:
+        """Read current Win32 display affinity for hwnd, or None on invalid/failed call."""
+        if not _is_valid_hwnd(hwnd):
+            return None
+        value = wintypes.DWORD(0)
+        if not _user32.GetWindowDisplayAffinity(hwnd, ctypes.byref(value)):
+            return None
+        return int(value.value)
+
+    def set_and_verify_display_affinity(
+        hwnd: int, affinity: int = WDA_EXCLUDEFROMCAPTURE
+    ) -> bool:
+        """Apply SetWindowDisplayAffinity and verify via GetWindowDisplayAffinity read-back."""
+        if not _is_valid_hwnd(hwnd) or type(affinity) is not int or affinity < 0:
+            return False
+        if not _user32.SetWindowDisplayAffinity(hwnd, affinity):
+            return False
+        readback = query_window_display_affinity(hwnd)
+        return readback == affinity
+
     def sample_process_memory() -> RawProcessMemory | None:
         """Read current process working set and private commit bytes. Returns None on failure."""
         counters = PROCESS_MEMORY_COUNTERS_EX()
@@ -188,6 +356,26 @@ if sys.platform == "win32":
             private_commit_bytes=int(counters.PrivateUsage),
         )
 else:
+    def enable_per_monitor_dpi_v2() -> DpiAwarenessResult:
+        return DpiAwarenessResult(ok=False, per_monitor_v2=False, reason="non_windows")
+
+    def sample_power_status() -> PowerSource:
+        return PowerSource.UNKNOWN
+
+    def query_window_dwm_bounds(hwnd: int) -> RectPhys | None:
+        _ = hwnd
+        return None
+
+    def query_window_display_affinity(hwnd: int) -> int | None:
+        _ = hwnd
+        return None
+
+    def set_and_verify_display_affinity(
+        hwnd: int, affinity: int = WDA_EXCLUDEFROMCAPTURE
+    ) -> bool:
+        _ = (hwnd, affinity)
+        return False
+
     def sample_host_memory() -> RawMemoryCounters | None:
         return None
 
