@@ -810,6 +810,10 @@ if sys.platform == "win32":
         def is_closed(self) -> bool:
             return self._view is None
 
+        @property
+        def view(self) -> memoryview:
+            return self._require_view()
+
         def _require_view(self) -> memoryview:
             if self._view is None:
                 raise ValueError("WatchdogShm is closed")

@@ -9,11 +9,17 @@ Win32 Raw Input ctypes ABI structs and `argtypes`/`restype` declarations live un
 
 from __future__ import annotations
 
+import pathlib
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
+
+if __name__ == "__main__" and not __package__:
+    _repo_root = str(pathlib.Path(__file__).resolve().parents[2])
+    if _repo_root not in sys.path:
+        sys.path.insert(0, _repo_root)
 
 from kaya.watchdog.shm import (
     INT32_MAX,
@@ -26,6 +32,7 @@ from kaya.watchdog.shm import (
     WatchdogLineWrite,
     read_core_line,
     read_watchdog_line,
+    validate_session_object_name,
     write_watchdog_line,
 )
 
@@ -1063,3 +1070,256 @@ if sys.platform == "win32":
 
         def is_halt_signaled(self) -> bool:
             return self._halt_event.is_signaled()
+
+
+@dataclass(frozen=True, slots=True)
+class WatchdogLaunchArgs:
+    """Validated CLI arguments for standalone -S WatchdogProc launch."""
+
+    shm_name: str
+    halt_event_name: str
+    ptt_event_name: str
+    parent_pid: int
+    session_id: bytes
+
+    def __post_init__(self) -> None:
+        validate_session_object_name(self.shm_name)
+        validate_session_object_name(self.halt_event_name)
+        validate_session_object_name(self.ptt_event_name)
+        _require_exact_int(self.parent_pid, "parent_pid", 1, INT32_MAX)
+        if type(self.session_id) is not bytes or len(self.session_id) != SESSION_ID_SIZE:
+            raise ValueError(f"session_id must be exactly {SESSION_ID_SIZE} bytes")
+        if self.session_id == b"\x00" * SESSION_ID_SIZE:
+            raise ValueError("session_id must not be all zeros")
+
+
+def parse_watchdog_argv(argv: Sequence[str]) -> WatchdogLaunchArgs:
+    """Parse and strictly validate WatchdogProc CLI arguments."""
+    if len(argv) != 5:
+        raise ValueError(
+            "expected 5 args: <shm_name> <halt_event_name> <ptt_event_name> "
+            "<parent_pid> <session_id_hex>"
+        )
+    shm_name, halt_name, ptt_name, raw_pid, raw_session = argv
+    if not raw_pid.isascii() or not raw_pid.isdigit():
+        raise ValueError(f"parent_pid must be a positive integer (got {raw_pid!r})")
+    parent_pid = int(raw_pid)
+    if len(raw_session) != SESSION_ID_SIZE * 2 or not all(
+        ch in "0123456789abcdefABCDEF" for ch in raw_session
+    ):
+        raise ValueError(
+            f"session_id_hex must be {SESSION_ID_SIZE * 2} hex characters"
+        )
+    return WatchdogLaunchArgs(
+        shm_name=shm_name,
+        halt_event_name=halt_name,
+        ptt_event_name=ptt_name,
+        parent_pid=parent_pid,
+        session_id=bytes.fromhex(raw_session),
+    )
+
+
+def build_watchdog_popen_args(
+    script_path: pathlib.Path,
+    *,
+    shm_name: str,
+    halt_event_name: str,
+    ptt_event_name: str,
+    parent_pid: int,
+    session_id_hex: str,
+) -> tuple[str, ...]:
+    """Build the verified `-S` direct script Popen argument tuple for WatchdogProc."""
+    if not isinstance(script_path, pathlib.Path):
+        raise TypeError("script_path must be a pathlib.Path")
+    if not script_path.is_absolute() or script_path.suffix != ".py":
+        raise ValueError(f"script_path must be an absolute .py path (got {script_path!r})")
+    parsed = parse_watchdog_argv(
+        (shm_name, halt_event_name, ptt_event_name, str(parent_pid), session_id_hex)
+    )
+    return (
+        sys.executable,
+        "-S",
+        str(script_path.resolve()),
+        parsed.shm_name,
+        parsed.halt_event_name,
+        parsed.ptt_event_name,
+        str(parsed.parent_pid),
+        parsed.session_id.hex(),
+    )
+
+
+def run_watchdog_main(argv: Sequence[str]) -> int:
+    """Standalone stdlib-only WatchdogProc entrypoint (supports `python -B -S`)."""
+    if len(argv) == 1 and argv[0] in ("-h", "--help"):
+        print(
+            "KAYA WatchdogProc (-S isolated): "
+            "win32_watchdog.py <shm_name> <halt_evt> <ptt_evt> <parent_pid> <session_id_hex>"
+        )
+        return 0
+    try:
+        launch = parse_watchdog_argv(argv)
+    except ValueError as exc:
+        sys.stderr.write(f"WatchdogProc argument error: {exc}\n")
+        return 2
+
+    if sys.platform != "win32":
+        sys.stderr.write("WatchdogProc live message pump requires Windows\n")
+        return 1
+
+    from kaya.watchdog.shm import WatchdogShm
+
+    _hwnd_message = ctypes.c_void_p(-3)
+    _id_halt_hotkey = 1
+    _id_ptt_hotkey = 2
+    _pm_remove = 0x0001
+    _wm_quit = 0x0012
+    _wm_hotkey = 0x0312
+    _synchronize = 0x00100000
+    _wait_object_0 = 0x00000000
+
+    class _MSG(ctypes.Structure):
+        _fields_ = [
+            ("hwnd", wintypes.HWND),
+            ("message", wintypes.UINT),
+            ("wParam", wintypes.WPARAM),
+            ("lParam", wintypes.LPARAM),
+            ("time", wintypes.DWORD),
+            ("pt", wintypes.POINT),
+        ]
+
+    _user32.CreateWindowExW.argtypes = [
+        wintypes.DWORD,
+        wintypes.LPCWSTR,
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        wintypes.HWND,
+        wintypes.HMENU,
+        wintypes.HINSTANCE,
+        wintypes.LPVOID,
+    ]
+    _user32.CreateWindowExW.restype = wintypes.HWND
+    _user32.DestroyWindow.argtypes = [wintypes.HWND]
+    _user32.DestroyWindow.restype = wintypes.BOOL
+    _user32.PeekMessageW.argtypes = [
+        ctypes.POINTER(_MSG),
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.UINT,
+        wintypes.UINT,
+    ]
+    _user32.PeekMessageW.restype = wintypes.BOOL
+
+    parent_handle = _kernel32.OpenProcess(_synchronize, False, launch.parent_pid)
+    if not parent_handle:
+        return 1
+
+    hwnd: int | None = None
+    halt_registered = False
+    ptt_registered = False
+    try:
+        with (
+            WatchdogShm.open(
+                name=launch.shm_name,
+                expected_session_id=launch.session_id,
+            ) as shm,
+            Win32Event.open(name=launch.halt_event_name) as halt_evt,
+            Win32Event.open(name=launch.ptt_event_name) as ptt_evt,
+        ):
+            hwnd_raw = _user32.CreateWindowExW(
+                0, "STATIC", "KayaWatchdogMsg", 0, 0, 0, 0, 0, _hwnd_message, None, None, None
+            )
+            if not hwnd_raw:
+                halt_evt.set()
+                return 1
+            hwnd = int(hwnd_raw)
+
+            halt_registered = bool(
+                _user32.RegisterHotKey(
+                    hwnd, _id_halt_hotkey, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_BACK
+                )
+            )
+            ptt_registered = bool(
+                _user32.RegisterHotKey(
+                    hwnd, _id_ptt_hotkey, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_SPACE
+                )
+            )
+            kbd_dev = build_keyboard_device(hwnd)
+            kbd_ok = bool(
+                _user32.RegisterRawInputDevices(
+                    ctypes.byref(kbd_dev), 1, ctypes.sizeof(RAWINPUTDEVICE)
+                )
+            )
+            if not (halt_registered and ptt_registered and kbd_ok):
+                halt_evt.set()
+                return 1
+
+            sink = Win32SignalSink(halt_event=halt_evt, ptt_event=ptt_evt)
+            journal = OwnedInputJournal()
+            ctrl = WatchdogController(
+                shm_buf=shm.view,
+                config=WatchdogConfig(session_id=launch.session_id),
+                sink=sink,
+                journal=journal,
+                use_fence=True,
+            )
+            qpc_freq = ctypes.c_int64(0)
+            _kernel32.QueryPerformanceFrequency(ctypes.byref(qpc_freq))
+            freq = max(1, int(qpc_freq.value))
+
+            def _now_ms() -> int:
+                qpc = ctypes.c_int64(0)
+                _kernel32.QueryPerformanceCounter(ctypes.byref(qpc))
+                return (int(qpc.value) * 1000) // freq
+
+            msg = _MSG()
+            while True:
+                if _kernel32.WaitForSingleObject(parent_handle, 10) == _wait_object_0:
+                    ctrl.on_tick(_now_ms(), core_alive=False)
+                    break
+                while _user32.PeekMessageW(ctypes.byref(msg), hwnd, 0, 0, _pm_remove):
+                    if msg.message == _wm_quit:
+                        return 0
+                    if msg.message == _wm_hotkey:
+                        now = _now_ms()
+                        if int(msg.wParam) == _id_halt_hotkey:
+                            for vk in (VK_LCONTROL, VK_LMENU, VK_BACK):
+                                ctrl.on_keyboard(
+                                    RawKeyboardEvent(
+                                        vk_code=vk,
+                                        is_down=True,
+                                        qpc_ms=now,
+                                        h_device=1,
+                                    )
+                                )
+                        elif int(msg.wParam) == _id_ptt_hotkey:
+                            for vk in (VK_LCONTROL, VK_LSHIFT, VK_SPACE):
+                                ctrl.on_keyboard(
+                                    RawKeyboardEvent(
+                                        vk_code=vk,
+                                        is_down=True,
+                                        qpc_ms=now,
+                                        h_device=1,
+                                    )
+                                )
+                ctrl.on_tick(_now_ms(), core_alive=True)
+        return 0
+    finally:
+        remove_mouse = build_remove_mouse_device()
+        _user32.RegisterRawInputDevices(
+            ctypes.byref(remove_mouse), 1, ctypes.sizeof(RAWINPUTDEVICE)
+        )
+        if hwnd is not None:
+            if halt_registered:
+                _user32.UnregisterHotKey(hwnd, _id_halt_hotkey)
+            if ptt_registered:
+                _user32.UnregisterHotKey(hwnd, _id_ptt_hotkey)
+            _user32.DestroyWindow(hwnd)
+        _kernel32.CloseHandle(parent_handle)
+
+
+if __name__ == "__main__":
+    raise SystemExit(run_watchdog_main(sys.argv[1:]))
