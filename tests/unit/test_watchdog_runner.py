@@ -95,3 +95,73 @@ class WatchdogRunnerTests(unittest.TestCase):
         self.assertTrue(ctrl.is_halted)
         self.assertIs(ctrl.halt_reason, HaltReason.HOTKEY)
         self.assertEqual(journal.user_held_keys, frozenset())
+
+    @unittest.skipUnless(sys.platform == "win32", "Win32 RAWINPUT ctypes structs only")
+    def test_decode_raw_input_buffer_handles_40b_keyboard_and_48b_mouse(self) -> None:
+        import ctypes
+
+        from kaya.watchdog.win32_watchdog import (
+            RAWINPUT,
+            RAWINPUTHEADER,
+            RAWKEYBOARD,
+            RAWMOUSE,
+            RI_KEY_BREAK,
+            RI_MOUSE_LEFT_BUTTON_DOWN,
+            RIM_TYPEKEYBOARD,
+            RIM_TYPEMOUSE,
+            RawKeyboardEvent,
+            RawMouseEvent,
+            decode_raw_input_buffer,
+        )
+
+        # 1) Exact 40-byte x64 keyboard RAWINPUT (header 24 + keyboard 16 < sizeof(RAWINPUT) 48)
+        kb_hdr = RAWINPUTHEADER(
+            dwType=RIM_TYPEKEYBOARD,
+            dwSize=ctypes.sizeof(RAWINPUTHEADER) + ctypes.sizeof(RAWKEYBOARD),
+            hDevice=0x1234,
+            wParam=0,
+        )
+        kb_body = RAWKEYBOARD(MakeCode=1, Flags=0, Reserved=0, VKey=0x1B, Message=0x0100)
+        kb_buf = bytes(kb_hdr) + bytes(kb_body)
+        self.assertEqual(len(kb_buf), ctypes.sizeof(RAWINPUTHEADER) + ctypes.sizeof(RAWKEYBOARD))
+
+        ev_down = decode_raw_input_buffer(kb_buf, now_qpc_ms=500, cursor_xy=(10, 20))
+        self.assertEqual(
+            ev_down,
+            RawKeyboardEvent(vk_code=0x1B, is_down=True, qpc_ms=500, h_device=0x1234),
+        )
+
+        kb_up = RAWKEYBOARD(MakeCode=1, Flags=RI_KEY_BREAK, Reserved=0, VKey=0x1B, Message=0x0101)
+        ev_up = decode_raw_input_buffer(
+            bytes(kb_hdr) + bytes(kb_up), now_qpc_ms=510, cursor_xy=(10, 20)
+        )
+        self.assertEqual(
+            ev_up,
+            RawKeyboardEvent(vk_code=0x1B, is_down=False, qpc_ms=510, h_device=0x1234),
+        )
+
+        # 2) 48-byte mouse RAWINPUT exercising anonymous usButtonFlags
+        ms_pkt = RAWINPUT()
+        ms_pkt.header.dwType = RIM_TYPEMOUSE
+        ms_pkt.header.dwSize = ctypes.sizeof(RAWINPUTHEADER) + ctypes.sizeof(RAWMOUSE)
+        ms_pkt.header.hDevice = 0x5678
+        ms_pkt.data.mouse.usButtonFlags = RI_MOUSE_LEFT_BUTTON_DOWN
+        ev_mouse = decode_raw_input_buffer(
+            bytes(ms_pkt), now_qpc_ms=600, cursor_xy=(320, 240)
+        )
+        self.assertEqual(
+            ev_mouse,
+            RawMouseEvent(x=320, y=240, qpc_ms=600, h_device=0x5678, left_down=True),
+        )
+
+        ms_pkt.data.mouse.usButtonFlags = 0
+        ev_move = decode_raw_input_buffer(
+            bytes(ms_pkt), now_qpc_ms=610, cursor_xy=(325, 245)
+        )
+        self.assertEqual(
+            ev_move,
+            RawMouseEvent(x=325, y=245, qpc_ms=610, h_device=0x5678, left_down=False),
+        )
+
+        # 3) Truncated buffer returns None safely
+        self.assertIsNone(decode_raw_input_buffer(b"\x00" * 8, now_qpc_ms=700, cursor_xy=(0, 0)))

@@ -1076,6 +1076,49 @@ if sys.platform == "win32":
         def is_halt_signaled(self) -> bool:
             return self._halt_event.is_signaled()
 
+    def decode_raw_input_buffer(
+        buf: bytes | bytearray,
+        *,
+        now_qpc_ms: int,
+        cursor_xy: tuple[int, int] = (0, 0),
+    ) -> RawKeyboardEvent | RawMouseEvent | None:
+        """Decode a Win32 GetRawInputData payload into a keyboard or mouse event.
+
+        Handles exact-size keyboard buffers (40 bytes on x64 < sizeof(RAWINPUT) 48)
+        without raising BufferError/ValueError, and reads `RAWMOUSE.usButtonFlags`
+        via the anonymous union field.
+        """
+        hdr_sz = ctypes.sizeof(RAWINPUTHEADER)
+        if len(buf) < hdr_sz:
+            return None
+        padded = bytearray(max(len(buf), ctypes.sizeof(RAWINPUT)))
+        padded[: len(buf)] = buf
+        raw_pkt = RAWINPUT.from_buffer(padded)
+        h_dev = int(raw_pkt.header.hDevice or 0)
+        if raw_pkt.header.dwType == RIM_TYPEKEYBOARD:
+            if len(buf) < hdr_sz + ctypes.sizeof(RAWKEYBOARD):
+                return None
+            kb = raw_pkt.data.keyboard
+            return RawKeyboardEvent(
+                vk_code=int(kb.VKey),
+                is_down=(int(kb.Flags) & RI_KEY_BREAK) == 0,
+                qpc_ms=now_qpc_ms,
+                h_device=h_dev,
+            )
+        if raw_pkt.header.dwType == RIM_TYPEMOUSE:
+            if len(buf) < hdr_sz + ctypes.sizeof(RAWMOUSE):
+                return None
+            ms = raw_pkt.data.mouse
+            btn_flags = int(ms.usButtonFlags)
+            return RawMouseEvent(
+                x=int(cursor_xy[0]),
+                y=int(cursor_xy[1]),
+                qpc_ms=now_qpc_ms,
+                h_device=h_dev,
+                left_down=bool(btn_flags & RI_MOUSE_LEFT_BUTTON_DOWN),
+            )
+        return None
+
 
 @dataclass(frozen=True, slots=True)
 class WatchdogLaunchArgs:
@@ -1314,34 +1357,17 @@ def run_watchdog_main(argv: Sequence[str]) -> int:
                 )
                 if got == 0xFFFFFFFF or got < hdr_sz:
                     return
-                raw_pkt = RAWINPUT.from_buffer(buf)
-                now = _now_ms()
-                h_dev = int(raw_pkt.header.hDevice or 0)
-                if raw_pkt.header.dwType == RIM_TYPEKEYBOARD:
-                    kb = raw_pkt.data.keyboard
-                    is_down = (int(kb.Flags) & RI_KEY_BREAK) == 0
-                    ctrl.on_keyboard(
-                        RawKeyboardEvent(
-                            vk_code=int(kb.VKey),
-                            is_down=is_down,
-                            qpc_ms=now,
-                            h_device=h_dev,
-                        )
-                    )
-                elif raw_pkt.header.dwType == RIM_TYPEMOUSE:
-                    ms = raw_pkt.data.mouse
-                    pt = wintypes.POINT()
-                    _user32.GetCursorPos(ctypes.byref(pt))
-                    btn_flags = int(ms.uButtons.sButtons.usButtonFlags)
-                    ctrl.on_mouse(
-                        RawMouseEvent(
-                            x=int(pt.x),
-                            y=int(pt.y),
-                            qpc_ms=now,
-                            h_device=h_dev,
-                            left_down=bool(btn_flags & RI_MOUSE_LEFT_BUTTON_DOWN),
-                        )
-                    )
+                pt = wintypes.POINT()
+                _user32.GetCursorPos(ctypes.byref(pt))
+                decoded = decode_raw_input_buffer(
+                    bytes(buf[:got]),
+                    now_qpc_ms=_now_ms(),
+                    cursor_xy=(int(pt.x), int(pt.y)),
+                )
+                if isinstance(decoded, RawKeyboardEvent):
+                    ctrl.on_keyboard(decoded)
+                elif isinstance(decoded, RawMouseEvent):
+                    ctrl.on_mouse(decoded)
 
             handles = (wintypes.HANDLE * 1)(parent_handle)
             msg = _MSG()
