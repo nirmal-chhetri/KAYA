@@ -1,0 +1,6 @@
+System 2 Recovery Rubric:
+1. Review only verified failures where an operation is proved to have had no effect.
+2. Never retry or repeat an operation whose outcome is unknown or still reconciling.
+3. Never expand scope, invent grants, or override a policy denial or missing approval.
+4. Keep reasoning concise inside <think>...</think> within the reasoning token budget, then output exactly ONE complete canonical DSL command on the final line.
+5. If recovery is uncertain or requires human action, emit `ask <concise question>`.
