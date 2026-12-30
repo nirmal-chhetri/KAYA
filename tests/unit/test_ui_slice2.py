@@ -124,6 +124,21 @@ class GuideOverlayTests(unittest.TestCase):
         self.assertFalse(rejected.visible)
         self.assertEqual(rejected.slices, ())
 
+        # Task B: Multi-monitor slice target geometry helper maps all slices deterministically
+        from kaya.ui.overlay_canvas import compute_overlay_slice_geometries
+
+        two_slice_view = HudViewModel(
+            mode=ExecutionMode.GUIDE,
+            state=RuntimeState.GUIDE_WAIT_CLICK,
+            message="Split",
+            highlight_rect_phys=RectPhys(-100, 100, 200, 240),
+            highlight_label="Split Mark",
+            target_ref="#1",
+        )
+        ctrl.apply_hud_view(two_slice_view, monitors=monitors)
+        geoms = compute_overlay_slice_geometries(ctrl.state)
+        self.assertEqual(geoms, ((-100, 100, 100, 140), (0, 80, 160, 112)))
+
     def test_display_affinity_verification_and_dpi_change_invalidation(self) -> None:
         bad_verifier = _FakeAffinityVerifier(ok=False)
         ctrl = OverlayController(affinity_verifier=bad_verifier)

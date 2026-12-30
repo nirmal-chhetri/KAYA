@@ -437,3 +437,26 @@ def create_control_pill_window(controller: ControlPillController) -> object:
                 self.hide()
 
     return _ControlPillWindow()
+
+
+def create_tray_controller(
+    controller: ControlPillController, *, on_quit: object | None = None
+) -> object:
+    """Create a Windows System Tray icon with 1-click STOP and Quit actions (lazy PySide6)."""
+    from PySide6.QtGui import QAction
+    from PySide6.QtWidgets import QMenu, QStyle, QSystemTrayIcon, QWidget
+
+    parent = QWidget()
+    tray = QSystemTrayIcon(parent)
+    tray.setIcon(parent.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon))
+    tray.setToolTip("KAYA (Read-Only Guide — Idle)")
+    menu = QMenu(parent)
+    stop_action = QAction("Emergency STOP", menu)
+    stop_action.triggered.connect(controller.on_stop_clicked)
+    menu.addAction(stop_action)
+    if callable(on_quit):
+        quit_action = QAction("Quit KAYA", menu)
+        quit_action.triggered.connect(on_quit)
+        menu.addAction(quit_action)
+    tray.setContextMenu(menu)
+    return tray

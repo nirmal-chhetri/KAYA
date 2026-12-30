@@ -10,7 +10,10 @@ visual capture, and keeps written_bytes strictly 0.
 
 from __future__ import annotations
 
+import pathlib
 import re
+import sys
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
@@ -32,6 +35,43 @@ from kaya.safety.sanitizer import sanitize_untrusted_text
 
 DEFAULT_MAX_SKEW_QPC: int = 50_000_000  # ~5 s at 10 MHz QPC
 DEFAULT_FIRST_FRAME_WAIT_MS: int = 120
+_BROWSER_EXES: frozenset[str] = frozenset(
+    {
+        "chrome.exe",
+        "msedge.exe",
+        "brave.exe",
+        "firefox.exe",
+        "vivaldi.exe",
+        "opera.exe",
+        "arc.exe",
+    }
+)
+_QUNS_BLOCKED: frozenset[int] = frozenset({1, 2, 3, 4})
+_QUNS_SAFE: int = 5
+
+
+def classify_user_notification_state(state: int | None) -> bool | None:
+    """Map Win32 QUERY_USER_NOTIFICATION_STATE to is_secure_or_fullscreen_game."""
+    if type(state) is not int:
+        return None
+    if state == _QUNS_SAFE:
+        return False
+    if state in _QUNS_BLOCKED:
+        return True
+    return None
+
+
+def classify_browser_exe(exe_name: str) -> bool:
+    """Return True if executable basename is a recognized desktop web browser."""
+    if type(exe_name) is not str:
+        return False
+    return exe_name.strip().casefold() in _BROWSER_EXES
+
+
+def build_window_source_id(*, exe: str, pid: int, hwnd: int) -> str:
+    """Build a canonical source_id tying exe basename, process ID, and window handle."""
+    clean_exe = exe.strip().casefold() or "unknown"
+    return f"app:{clean_exe}:{pid}:{hwnd}"
 _ANCHOR_AUTH_RE = re.compile(
     r"\b(?:password|passcode|passkey|one[\s-]?time[\s-]?(?:code|password|pin)|"
     r"2fa|mfa|otp|two[\s-]?factor|verification[\s-]?code|security[\s-]?code|"
@@ -478,3 +518,167 @@ class Win32GuideOperator:
         self._uia_worker.close()
         if self._vision_manager is not None:
             self._vision_manager.stop_session()
+
+
+class Win32WindowInfoProvider:
+    """Concrete Windows implementation of WindowInfoProvider (lazy ctypes calls)."""
+
+    def __init__(
+        self,
+        *,
+        hud_excluded_checker: Callable[[], bool] | None = None,
+        source_id_builder: Callable[[str, int, int], str] | None = None,
+        target_hwnd_override: int | None = None,
+    ) -> None:
+        self._hud_excluded_checker = hud_excluded_checker
+        self._source_id_builder = source_id_builder
+        self._target_hwnd_override = target_hwnd_override
+        self._t0 = time.monotonic()
+
+    def is_hud_excluded_verified(self) -> bool:
+        if self._hud_excluded_checker is None:
+            return False
+        return bool(self._hud_excluded_checker())
+
+    def now_ms(self) -> int:
+        return max(0, int((time.monotonic() - self._t0) * 1000))
+
+    def now_qpc(self) -> int:
+        if sys.platform == "win32":
+            import ctypes
+            from ctypes import wintypes
+
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.QueryPerformanceCounter.argtypes = [ctypes.POINTER(ctypes.c_int64)]
+            k32.QueryPerformanceCounter.restype = wintypes.BOOL
+            qpc = ctypes.c_int64(0)
+            if k32.QueryPerformanceCounter(ctypes.byref(qpc)):
+                return max(0, int(qpc.value))
+        return time.monotonic_ns()
+
+    def get_foreground(self) -> ForegroundWindowSnapshot | None:
+        if sys.platform != "win32":
+            return None
+        import ctypes
+        from ctypes import wintypes
+
+        from kaya.platform_win32 import query_window_dwm_bounds
+
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+        shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+
+        user32.GetForegroundWindow.argtypes = []
+        user32.GetForegroundWindow.restype = wintypes.HWND
+        user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+        user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+        user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+        user32.GetWindowTextLengthW.restype = ctypes.c_int
+        user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        user32.GetWindowTextW.restype = ctypes.c_int
+        user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
+        user32.GetCursorPos.restype = wintypes.BOOL
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.QueryFullProcessImageNameW.argtypes = [
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            wintypes.LPWSTR,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
+        kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        advapi32.OpenProcessToken.argtypes = [
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            ctypes.POINTER(wintypes.HANDLE),
+        ]
+        advapi32.OpenProcessToken.restype = wintypes.BOOL
+        advapi32.GetTokenInformation.argtypes = [
+            wintypes.HANDLE,
+            ctypes.c_int,
+            ctypes.c_void_p,
+            wintypes.DWORD,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
+        advapi32.GetTokenInformation.restype = wintypes.BOOL
+        shell32.SHQueryUserNotificationState.argtypes = [ctypes.POINTER(ctypes.c_int)]
+        shell32.SHQueryUserNotificationState.restype = ctypes.c_long
+
+        hwnd = (
+            self._target_hwnd_override
+            if self._target_hwnd_override is not None
+            else int(user32.GetForegroundWindow() or 0)
+        )
+        if hwnd <= 0:
+            return None
+
+        dwm_bounds = query_window_dwm_bounds(hwnd)
+        if dwm_bounds is None:
+            return None
+
+        pid_dw = wintypes.DWORD(0)
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid_dw))
+        pid = int(pid_dw.value)
+        if pid <= 0:
+            return None
+
+        title_len = int(user32.GetWindowTextLengthW(hwnd))
+        title = ""
+        if title_len > 0:
+            buf = ctypes.create_unicode_buffer(title_len + 1)
+            user32.GetWindowTextW(hwnd, buf, title_len + 1)
+            title = buf.value
+
+        exe = ""
+        is_elevated: bool | None = None
+        proc_handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if proc_handle:
+            try:
+                name_len = wintypes.DWORD(512)
+                name_buf = ctypes.create_unicode_buffer(512)
+                if kernel32.QueryFullProcessImageNameW(
+                    proc_handle, 0, name_buf, ctypes.byref(name_len)
+                ):
+                    exe = pathlib.Path(name_buf.value).name
+                tok = wintypes.HANDLE()
+                if advapi32.OpenProcessToken(proc_handle, 0x0008, ctypes.byref(tok)):  # TOKEN_QUERY
+                    try:
+                        elev = wintypes.DWORD(0)
+                        ret_len = wintypes.DWORD(0)
+                        if advapi32.GetTokenInformation(
+                            tok, 20, ctypes.byref(elev), ctypes.sizeof(elev), ctypes.byref(ret_len)
+                        ):
+                            is_elevated = bool(elev.value)
+                    finally:
+                        kernel32.CloseHandle(tok)
+            finally:
+                kernel32.CloseHandle(proc_handle)
+
+        quns = ctypes.c_int(0)
+        hr = int(shell32.SHQueryUserNotificationState(ctypes.byref(quns)))
+        is_game = classify_user_notification_state(int(quns.value) if hr == 0 else None)
+
+        pt = wintypes.POINT()
+        cursor_xy = (int(pt.x), int(pt.y)) if user32.GetCursorPos(ctypes.byref(pt)) else (0, 0)
+
+        source_id = (
+            self._source_id_builder(exe, pid, hwnd)
+            if self._source_id_builder is not None
+            else build_window_source_id(exe=exe, pid=pid, hwnd=hwnd)
+        )
+        return ForegroundWindowSnapshot(
+            hwnd=hwnd,
+            pid=pid,
+            exe=exe,
+            title=title,
+            source_id=source_id,
+            dwm_bounds_phys=dwm_bounds,
+            is_elevated=is_elevated,
+            is_secure_or_fullscreen_game=is_game,
+            is_browser=classify_browser_exe(exe),
+            cursor_phys=cursor_xy,
+            selected_text=None,
+        )

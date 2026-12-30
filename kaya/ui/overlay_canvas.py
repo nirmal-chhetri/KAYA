@@ -218,6 +218,18 @@ class OverlayController:
         return decode_wm_nchittest_lparam(lparam)
 
 
+def compute_overlay_slice_geometries(
+    state: OverlayRenderState,
+) -> tuple[tuple[int, int, int, int], ...]:
+    """Return rounded Qt logical (x, y, w, h) tuples for every active MonitorOverlaySlice."""
+    if not state.visible or not state.slices:
+        return ()
+    return tuple(
+        (round(sl.qt_x), round(sl.qt_y), max(2, round(sl.qt_w)), max(2, round(sl.qt_h)))
+        for sl in state.slices
+    )
+
+
 def create_overlay_canvas_window(controller: OverlayController) -> object:
     """Instantiate a passive non-activating click-through PySide6 overlay window (lazy PySide6)."""
     from PySide6.QtCore import Qt
@@ -235,6 +247,7 @@ def create_overlay_canvas_window(controller: OverlayController) -> object:
                 | Qt.WindowType.WindowDoesNotAcceptFocus,
             )
             self._controller = controller
+            self._extra_windows: list[_OverlayCanvasWindow] = []
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
             self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
@@ -265,14 +278,34 @@ def create_overlay_canvas_window(controller: OverlayController) -> object:
 
         def sync_render(self) -> None:
             st = self._controller.state
-            if not st.visible or not st.slices:
+            geoms = compute_overlay_slice_geometries(st)
+            if not geoms:
                 self.hide()
+                for extra in self._extra_windows:
+                    extra.hide()
                 return
-            sl = st.slices[0]
-            self.setGeometry(round(sl.qt_x), round(sl.qt_y), max(2, round(sl.qt_w)), max(2, round(sl.qt_h)))
+            x, y, w, h = geoms[0]
+            self.setGeometry(x, y, w, h)
             self.show()
-            if not self._apply_win32_ex_style():
+            all_hwnds: list[int] = [int(self.winId())]
+            ok = self._apply_win32_ex_style()
+            # Sync additional per-monitor passive overlay windows for cross-monitor spans.
+            while len(self._extra_windows) < len(geoms) - 1:
+                self._extra_windows.append(_OverlayCanvasWindow())
+            for idx, extra in enumerate(self._extra_windows):
+                if idx + 1 < len(geoms):
+                    ex, ey, ew, eh = geoms[idx + 1]
+                    extra.setGeometry(ex, ey, ew, eh)
+                    extra.show()
+                    all_hwnds.append(int(extra.winId()))
+                    ok = ok and extra._apply_win32_ex_style()
+                    extra.update()
+                else:
+                    extra.hide()
+            if not ok or not self._controller.verify_capture_exclusion(all_hwnds):
                 self.hide()
+                for extra in self._extra_windows:
+                    extra.hide()
                 return
             self.update()
 
